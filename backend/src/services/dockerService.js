@@ -98,7 +98,7 @@ function createTimeoutError(message = "Docker operation timed out") {
  */
 export function runCommand(executable, args = [], onData, options = {}) {
   const resolvedBin = executable === "docker" ? getDockerExecutable() : executable;
-  const { abortSignal, timeoutMs = 0 } = options || {};
+  const { abortSignal, timeoutMs = 0, displayArgs = null } = options || {};
 
   if (abortSignal?.aborted) {
     return Promise.reject(createAbortError(`Command '${executable}' aborted before start`));
@@ -188,7 +188,8 @@ export function runCommand(executable, args = [], onData, options = {}) {
       if (code === 0) {
         resolve();
       } else {
-        const errorMsg = `Command '${executable} ${args.join(" ")}' failed with exit code ${code}`;
+        const loggedArgs = Array.isArray(displayArgs) ? displayArgs : args;
+        const errorMsg = `Command '${executable} ${loggedArgs.join(" ")}' failed with exit code ${code}`;
         onData?.(`\n[Process Error] ${errorMsg}\n`);
         reject(new Error(errorMsg));
       }
@@ -955,7 +956,8 @@ export async function buildPreview({
     push(`\n> docker ${redactedBuildArgs.join(" ")}\n`);
     await commandRunner("docker", buildArgs, push, {
       abortSignal,
-      timeoutMs: buildTimeoutMs
+      timeoutMs: buildTimeoutMs,
+      displayArgs: redactedBuildArgs
     });
 
     if (abortSignal?.aborted) {
@@ -1079,6 +1081,9 @@ export async function buildPreview({
     if (err && typeof err === "object") {
       if (typeof err.message === "string") {
         err.message = safeErrMessage;
+      }
+      if (typeof err.stack === "string") {
+        err.stack = sanitizeBuildLogText(err.stack);
       }
       err.buildLogs = logs + "\n\nERROR:\n" + safeErrMessage;
     }

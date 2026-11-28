@@ -189,6 +189,30 @@ describe("4.2 Docker Service Unit Tests", () => {
     assert.ok(logs.some((l) => l.includes("fatal error") || l.includes("Process Error")));
   });
 
+  test("runCommand uses redacted displayArgs in error message and stack on non-zero exit", async () => {
+    const logs = [];
+    await assert.rejects(
+      async () => {
+        await runCommand(
+          process.execPath,
+          ["-e", "process.exit(1);", "--build-arg", "SECRET=real_secret_value_123"],
+          (chunk) => logs.push(chunk),
+          { displayArgs: ["-e", "[script]", "--build-arg", "SECRET=***"] }
+        );
+      },
+      (err) => {
+        assert.match(err.message, /--build-arg SECRET=\*\*\*/);
+        assert.equal(err.message.includes("real_secret_value_123"), false);
+        assert.equal((err.stack || "").includes("real_secret_value_123"), false);
+        return true;
+      }
+    );
+
+    const logText = logs.join("");
+    assert.ok(logText.includes("--build-arg SECRET=***"));
+    assert.equal(logText.includes("real_secret_value_123"), false);
+  });
+
   test("runCommand terminates child process on timeoutMs and throws TimeoutError", async () => {
     const start = Date.now();
     await assert.rejects(
@@ -473,6 +497,90 @@ describe("4.2 Docker Service Unit Tests", () => {
           assert.ok(envFilePath);
           assert.equal(fs.existsSync(envFilePath), false);
           assert.equal(fs.existsSync(envDirPath), false);
+        } finally {
+          fs.rmSync(repoDir, { recursive: true, force: true });
+        }
+      }
+    );
+  });
+
+  test("buildPreview scrubs err.stack, err.message, and err.buildLogs when docker build fails", async () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pf-docker-build-fail-"));
+    fs.writeFileSync(path.join(repoDir, "index.html"), "<html><body>ok</body></html>");
+
+    let capturedDisplayArgs = null;
+
+    await withMockPrisma(
+      {
+        preview: {
+          findUnique: async () => ({
+            id: "prev_build_fail",
+            projectId: "proj_build_fail",
+            prNumber: 9,
+            buildNumber: 1,
+            status: "building",
+            port: null
+          })
+        }
+      },
+      async () => {
+        try {
+          await assert.rejects(
+            () =>
+              buildPreview({
+                project: {
+                  id: "proj_build_fail",
+                  repoOwner: "acme",
+                  repoName: "app",
+                  user: { tier: "FREE" }
+                },
+                previewId: "prev_build_fail",
+                repoPath: repoDir,
+                prNumber: 9,
+                buildNumber: 1,
+                skipHealthCheck: true,
+                managedByOrchestrator: true,
+                networkEnsurer: async () => null,
+                envConfig: {
+                  runtimeEnv: {},
+                  buildArgs: {
+                    BUILD_TOKEN: "tok_build_fail_999",
+                    PUBLIC_ARG: "public_build_val"
+                  },
+                  secretValues: ["tok_build_fail_999"]
+                },
+                commandRunner: async (_bin, args, _onData, opts) => {
+                  if (args[0] === "build") {
+                    capturedDisplayArgs = opts?.displayArgs || null;
+                    const buildErr = new Error(
+                      "Command 'docker build --build-arg BUILD_TOKEN=tok_build_fail_999 --build-arg PUBLIC_ARG=public_build_val -t img .' failed with exit code 1"
+                    );
+                    void buildErr.stack;
+                    throw buildErr;
+                  }
+                }
+              }),
+            (err) => {
+              assert.equal(err.message.includes("tok_build_fail_999"), false);
+              assert.equal(err.message.includes("PUBLIC_ARG=public_build_val"), false);
+              assert.ok(err.message.includes("--build-arg BUILD_TOKEN=***"));
+              assert.ok(err.message.includes("--build-arg PUBLIC_ARG=***"));
+
+              assert.equal((err.stack || "").includes("tok_build_fail_999"), false);
+              assert.equal((err.stack || "").includes("PUBLIC_ARG=public_build_val"), false);
+              assert.ok((err.stack || "").includes("--build-arg BUILD_TOKEN=***"));
+              assert.ok((err.stack || "").includes("--build-arg PUBLIC_ARG=***"));
+
+              assert.equal(err.buildLogs.includes("tok_build_fail_999"), false);
+              assert.equal(err.buildLogs.includes("PUBLIC_ARG=public_build_val"), false);
+              return true;
+            }
+          );
+
+          assert.ok(Array.isArray(capturedDisplayArgs));
+          assert.ok(capturedDisplayArgs.includes("BUILD_TOKEN=***"));
+          assert.ok(capturedDisplayArgs.includes("PUBLIC_ARG=***"));
+          assert.equal(capturedDisplayArgs.join(" ").includes("tok_build_fail_999"), false);
         } finally {
           fs.rmSync(repoDir, { recursive: true, force: true });
         }
