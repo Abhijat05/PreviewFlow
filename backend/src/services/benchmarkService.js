@@ -375,6 +375,19 @@ export function createBenchmarkPrismaStore({
     },
     notification: {
       create: async ({ data }) => ({ id: `notif_bench_${++seq}`, ...data })
+    },
+    customDomain: {
+      findFirst: async () => null,
+      findMany: async () => [],
+      count: async () => 0
+    },
+    deploymentAlias: {
+      findFirst: async () => null,
+      findMany: async () => [],
+      count: async () => 0
+    },
+    projectEnvironment: {
+      findMany: async () => []
     }
   };
 

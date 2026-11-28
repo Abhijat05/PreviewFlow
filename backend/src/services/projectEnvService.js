@@ -38,6 +38,7 @@ export function serializeEnvVarSafe(row) {
     id: row.id,
     projectId: row.projectId,
     key: row.key,
+    environment: row.environment || "ALL",
     maskedValue: isSecret ? (row.last4 ? `${SECRET_MASK_DOTS}${row.last4}` : SECRET_MASK_DOTS) : null,
     last4: row.last4 || "",
     value,
@@ -50,9 +51,12 @@ export function serializeEnvVarSafe(row) {
 
 /**
  * Loads and decrypts all non-reserved ProjectEnvVar rows for a project,
- * partitioning them into container runtime env, build-time args, and secret values to scrub.
+ * merging "ALL" variables first and overlaying matching `environmentName` variables cleanly.
  */
-export async function getProjectRuntimeEnvConfig(projectId, { client = defaultPrisma } = {}) {
+export async function getProjectRuntimeEnvConfig(
+  projectId,
+  { environmentName = null, client = defaultPrisma } = {}
+) {
   const empty = { runtimeEnv: {}, buildArgs: {}, secretValues: [] };
   if (!projectId || typeof client?.projectEnvVar?.findMany !== "function") {
     return empty;
@@ -65,11 +69,21 @@ export async function getProjectRuntimeEnvConfig(projectId, { client = defaultPr
     return empty;
   }
 
+  const normalizedTargetEnv =
+    typeof environmentName === "string" && environmentName.trim()
+      ? environmentName.trim().toLowerCase()
+      : null;
+
+  const globalRows = rows.filter((row) => !row?.environment || row.environment === "ALL");
+  const scopedRows = normalizedTargetEnv
+    ? rows.filter((row) => String(row?.environment || "").toLowerCase() === normalizedTargetEnv)
+    : [];
+
   const runtimeEnv = {};
   const buildArgs = {};
   const secretValues = [];
 
-  for (const row of rows) {
+  for (const row of [...globalRows, ...scopedRows]) {
     const key = typeof row?.key === "string" ? row.key.trim() : "";
     if (!key || RESERVED_ENV_KEYS.has(key.toUpperCase())) continue;
 
@@ -84,6 +98,8 @@ export async function getProjectRuntimeEnvConfig(projectId, { client = defaultPr
     runtimeEnv[key] = plain;
     if (row.exposeAtBuild) {
       buildArgs[key] = plain;
+    } else {
+      delete buildArgs[key];
     }
     if (row.isSecret !== false && plain.length >= 4) {
       secretValues.push(plain);

@@ -13,6 +13,7 @@ import { recordAuditEvent } from "./auditService.js";
 import { recordBuildMetric } from "./metricsService.js";
 import { defaultAlertManager } from "./alertService.js";
 import { computeExpirationDate } from "../utils/validation.js";
+import { resolveEffectiveBuildProject } from "./environmentConfigService.js";
 import { notifyProjectStakeholders } from "./notificationService.js";
 import { syncGithubPrDeploymentStatus } from "./githubPrSyncService.js";
 
@@ -174,7 +175,13 @@ export async function triggerBuild({
     throw new Error("prNumber is required to trigger build");
   }
 
-  const defaultExpiresAt = computeExpirationDate(project.defaultPreviewTtlHours);
+  const resolvedBranch = branch || `pr-${prNumber}`;
+  const { matchedEnvName, effectiveTtlHours } = await resolveEffectiveBuildProject(
+    project,
+    resolvedBranch,
+    client
+  );
+  const defaultExpiresAt = computeExpirationDate(effectiveTtlHours);
 
   // Upsert preview row cleanly; keep active deployment fields intact until new build passes
   const preview = await client.preview.upsert({
@@ -182,14 +189,16 @@ export async function triggerBuild({
     update: {
       status: "building",
       buildStartedAt: new Date(),
-      buildCompletedAt: null
+      buildCompletedAt: null,
+      ...(matchedEnvName ? { environmentName: matchedEnvName } : {})
     },
     create: {
       projectId: project.id,
       prNumber,
       status: "building",
       buildStartedAt: new Date(),
-      ...(defaultExpiresAt ? { expiresAt: defaultExpiresAt } : {})
+      ...(defaultExpiresAt ? { expiresAt: defaultExpiresAt } : {}),
+      ...(matchedEnvName ? { environmentName: matchedEnvName } : {})
     }
   });
 
@@ -204,8 +213,6 @@ export async function triggerBuild({
     });
   }
   resolvedSha = resolvedSha || "pr-head";
-
-  const resolvedBranch = branch || `pr-${prNumber}`;
 
   // Supersede any currently RUNNING or RETRYING builds for this preview
   await supersedeActiveBuilds(preview.id, {
@@ -223,6 +230,15 @@ export async function triggerBuild({
     commitMessage,
     client
   });
+
+  if (matchedEnvName && typeof client?.build?.update === "function") {
+    await client.build
+      .update({
+        where: { id: build.id },
+        data: { environmentName: matchedEnvName }
+      })
+      .catch(() => {});
+  }
 
   recordBuildMetric({ status: "QUEUED", source });
 
@@ -407,9 +423,18 @@ export async function executeBuildJob(
         await assertJobCanContinue(job.id, previewContext.id, controller.signal, client);
 
         // Stage 2: Build image, enforce resource limits, run container, and execute readiness probe
-        const envConfig = await getProjectRuntimeEnvConfig(project.id, { client });
-        const rawResult = await builder({
+        const { effectiveProject, matchedEnvName } = await resolveEffectiveBuildProject(
           project,
+          job.branch,
+          client
+        );
+        const targetEnvName = job.environmentName || matchedEnvName || null;
+        const envConfig = await getProjectRuntimeEnvConfig(project.id, {
+          environmentName: targetEnvName,
+          client
+        });
+        const rawResult = await builder({
+          project: effectiveProject,
           previewId: previewContext.id,
           repoPath,
           prNumber: previewContext.prNumber,

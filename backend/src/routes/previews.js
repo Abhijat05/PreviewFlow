@@ -151,6 +151,27 @@ export async function handleGetPreviewDetails(req, res) {
       }
     }
 
+    let domains = [];
+    let aliases = [];
+    if (typeof prisma.customDomain?.findMany === "function") {
+      domains =
+        (await prisma.customDomain
+          .findMany({
+            where: { targetPreviewId: preview.id },
+            orderBy: { createdAt: "desc" }
+          })
+          .catch(() => [])) || [];
+    }
+    if (typeof prisma.deploymentAlias?.findMany === "function") {
+      aliases =
+        (await prisma.deploymentAlias
+          .findMany({
+            where: { targetPreviewId: preview.id },
+            orderBy: { createdAt: "desc" }
+          })
+          .catch(() => [])) || [];
+    }
+
     return res.json({
       preview: formatPreviewDto(preview),
       project: serializeProjectSafe({
@@ -161,7 +182,9 @@ export async function handleGetPreviewDetails(req, res) {
       latestBuild,
       builds,
       annotations,
-      annotationCount: annotations.length
+      annotationCount: annotations.length,
+      domains,
+      aliases
     });
   } catch (err) {
     logger.error("Failed to load preview details", { previewId: req.params?.id, err });

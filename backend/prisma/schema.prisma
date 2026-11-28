@@ -67,6 +67,12 @@ enum NotificationType {
   PREVIEW_EXPIRED
 }
 
+enum DomainStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
 model User {
   id             String          @id @default(cuid())
   githubId       String          @unique
@@ -110,8 +116,11 @@ model Project {
   enableGithubPrComments Boolean           @default(true)
   previews               Preview[]         @relation("ProjectPreviews")
   webhookDeliveries      WebhookDelivery[] @relation("ProjectWebhookDeliveries")
-  envVars                ProjectEnvVar[]   @relation("ProjectEnvVars")
-  members                ProjectMember[]   @relation("ProjectMembers")
+  envVars                ProjectEnvVar[]      @relation("ProjectEnvVars")
+  members                ProjectMember[]      @relation("ProjectMembers")
+  domains                CustomDomain[]       @relation("ProjectDomains")
+  aliases                DeploymentAlias[]    @relation("ProjectAliases")
+  environments           ProjectEnvironment[] @relation("ProjectEnvironments")
 
   @@index([userId])
   @@index([userId, isArchived])
@@ -123,6 +132,7 @@ model ProjectEnvVar {
   projectId      String
   project        Project  @relation("ProjectEnvVars", fields: [projectId], references: [id], onDelete: Cascade)
   key            String
+  environment    String   @default("ALL")
   encryptedValue String
   last4          String   @default("")
   isSecret       Boolean  @default(true)
@@ -130,8 +140,9 @@ model ProjectEnvVar {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  @@unique([projectId, key])
+  @@unique([projectId, key, environment])
   @@index([projectId])
+  @@index([projectId, environment])
 }
 
 model Preview {
@@ -157,9 +168,12 @@ model Preview {
   deployedCommitSha  String?
   githubDeploymentId String?
   githubCommentId    String?
+  environmentName    String?
   builds             Build[]                @relation("PreviewBuildHistory")
-  portAllocations   PortAllocation[]       @relation("PreviewPortAllocations")
-  annotations       DeploymentAnnotation[] @relation("PreviewAnnotations")
+  portAllocations    PortAllocation[]       @relation("PreviewPortAllocations")
+  annotations        DeploymentAnnotation[] @relation("PreviewAnnotations")
+  domains            CustomDomain[]         @relation("PreviewCustomDomains")
+  aliases            DeploymentAlias[]      @relation("PreviewAliases")
 
   @@unique([projectId, prNumber])
   @@index([status])
@@ -186,10 +200,11 @@ model Build {
   cancelledAt    DateTime?
   workerId       String?
   leaseExpiresAt DateTime?
-  imageTag       String?
-  containerName  String?
-  port           Int?
-  buildLogs      String?
+  imageTag        String?
+  containerName   String?
+  port            Int?
+  environmentName String?
+  buildLogs       String?
   errorMessage   String?
   exitCode       Int?
 
@@ -326,5 +341,55 @@ model Notification {
   createdAt DateTime         @default(now())
 
   @@index([userId, isRead, createdAt])
+  @@index([projectId])
+}
+
+model CustomDomain {
+  id                String       @id @default(cuid())
+  projectId         String
+  project           Project      @relation("ProjectDomains", fields: [projectId], references: [id], onDelete: Cascade)
+  targetPreviewId   String?
+  targetPreview     Preview?     @relation("PreviewCustomDomains", fields: [targetPreviewId], references: [id], onDelete: SetNull)
+  domain            String       @unique
+  verificationToken String
+  status            DomainStatus @default(PENDING)
+  verifiedAt        DateTime?
+  lastCheckedAt     DateTime?
+  errorMessage      String?
+  createdAt         DateTime     @default(now())
+
+  @@index([projectId])
+  @@index([status])
+}
+
+model DeploymentAlias {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation("ProjectAliases", fields: [projectId], references: [id], onDelete: Cascade)
+  targetPreviewId String?
+  targetPreview   Preview? @relation("PreviewAliases", fields: [targetPreviewId], references: [id], onDelete: SetNull)
+  slug            String   @unique
+  branch          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([projectId])
+}
+
+model ProjectEnvironment {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation("ProjectEnvironments", fields: [projectId], references: [id], onDelete: Cascade)
+  name            String
+  branchPattern   String
+  installCommand  String?
+  buildCommand    String?
+  outputDirectory String?
+  startCommand    String?
+  defaultTtlHours Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([projectId, name])
   @@index([projectId])
 }

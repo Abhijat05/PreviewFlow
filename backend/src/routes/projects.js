@@ -37,8 +37,18 @@ import {
   isValidBranchName,
   normalizeAllowedBranches,
   normalizeRepoRelativePath,
-  normalizeBuildCommand
+  normalizeBuildCommand,
+  normalizeCustomDomain,
+  normalizeAliasSlug,
+  normalizeEnvironmentName,
+  normalizeBranchPattern,
+  MAX_PREVIEW_TTL_HOURS
 } from "../utils/validation.js";
+import {
+  buildDomainSetupInstructions,
+  generateDomainVerificationToken,
+  verifyCustomDomainDns
+} from "../services/domainService.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
@@ -691,6 +701,11 @@ export async function handleUpsertProjectEnv(req, res) {
       return res.status(400).json({ error: "invalid_env_key", message: keyCheck.error });
     }
 
+    const envCheck = normalizeEnvironmentName(req.body?.environment ?? "ALL", { allowAll: true });
+    if (!envCheck.valid) {
+      return res.status(400).json({ error: "invalid_environment", message: envCheck.error });
+    }
+
     const rawValue = req.body?.value;
     if (typeof rawValue !== "string" || rawValue.length === 0) {
       return res.status(400).json({
@@ -714,11 +729,12 @@ export async function handleUpsertProjectEnv(req, res) {
       encryptedValue: encryptSecret(rawValue),
       last4: computeValueLast4(rawValue),
       isSecret,
-      exposeAtBuild
+      exposeAtBuild,
+      environment: envCheck.value
     };
 
     const existing = await prisma.projectEnvVar.findFirst({
-      where: { projectId: project.id, key: keyCheck.key }
+      where: { projectId: project.id, key: keyCheck.key, environment: envCheck.value }
     });
 
     const saved = existing
@@ -1505,6 +1521,514 @@ export async function handleRemoveProjectMember(req, res) {
   }
 }
 
+function formatDomainDto(row) {
+  if (!row || typeof row !== "object") return null;
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    targetPreviewId: row.targetPreviewId || null,
+    targetPreview: row.targetPreview || null,
+    domain: row.domain,
+    status: row.status,
+    verifiedAt: row.verifiedAt || null,
+    lastCheckedAt: row.lastCheckedAt || null,
+    errorMessage: row.errorMessage || null,
+    createdAt: row.createdAt,
+    setup: buildDomainSetupInstructions(row)
+  };
+}
+
+function formatAliasDto(row) {
+  if (!row || typeof row !== "object") return null;
+  const baseDomain = (process.env.PREVIEW_BASE_DOMAIN || "previewflow.dev").trim().replace(/^\.+/, "");
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    slug: row.slug,
+    branch: row.branch || null,
+    targetPreviewId: row.targetPreviewId || null,
+    targetPreview: row.targetPreview || null,
+    url: `https://${row.slug}.${baseDomain}`,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  };
+}
+
+async function resolveProjectTargetPreview(projectId, targetPreviewId) {
+  if (!targetPreviewId) return { valid: true, previewId: null };
+  if (typeof targetPreviewId !== "string") return { valid: false };
+  const cleanId = targetPreviewId.trim();
+  if (!cleanId) return { valid: true, previewId: null };
+  const preview = await prisma.preview.findFirst({
+    where: { id: cleanId, projectId }
+  });
+  return preview ? { valid: true, previewId: preview.id } : { valid: false };
+}
+
+/* ==================== CUSTOM DOMAINS ==================== */
+
+export async function handleListProjectDomains(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "VIEWER" });
+    if (!project) return;
+    const rows =
+      (await prisma.customDomain.findMany({
+        where: { projectId: project.id },
+        include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } },
+        orderBy: { createdAt: "desc" }
+      })) || [];
+    return res.json({ domains: rows.map(formatDomainDto).filter(Boolean) });
+  } catch (err) {
+    logger.error("Failed to list custom domains", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_list_domains" });
+  }
+}
+
+export async function handleCreateProjectDomain(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const domainCheck = normalizeCustomDomain(req.body?.domain);
+    if (!domainCheck.valid) {
+      return res.status(400).json({ error: "invalid_domain", message: domainCheck.error });
+    }
+
+    const targetCheck = await resolveProjectTargetPreview(project.id, req.body?.targetPreviewId);
+    if (!targetCheck.valid) {
+      return res.status(404).json({ error: "target_preview_not_found" });
+    }
+
+    const existing = await prisma.customDomain.findFirst({
+      where: { domain: domainCheck.value }
+    });
+    if (existing) {
+      return res.status(409).json({
+        error: "domain_already_registered",
+        message: "This domain is already connected to a project."
+      });
+    }
+
+    const created = await prisma.customDomain.create({
+      data: {
+        projectId: project.id,
+        domain: domainCheck.value,
+        targetPreviewId: targetCheck.previewId,
+        verificationToken: generateDomainVerificationToken(),
+        status: "PENDING"
+      },
+      include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "CUSTOM_DOMAIN_ADDED",
+      resourceType: "CustomDomain",
+      resourceId: created.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, domain: created.domain }
+    });
+
+    return res.status(201).json({ domain: formatDomainDto(created) });
+  } catch (err) {
+    logger.error("Failed to add custom domain", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_create_domain" });
+  }
+}
+
+export async function handleVerifyProjectDomain(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const domainRow = await prisma.customDomain.findUnique({
+      where: { id: req.params?.domainId }
+    });
+    if (!domainRow || domainRow.projectId !== project.id) {
+      return res.status(404).json({ error: "domain_not_found" });
+    }
+
+    const dnsResult = await verifyCustomDomainDns(domainRow);
+    const updated = await prisma.customDomain.update({
+      where: { id: domainRow.id },
+      data: {
+        status: dnsResult.verified ? "VERIFIED" : "FAILED",
+        verifiedAt: dnsResult.verified ? new Date() : domainRow.verifiedAt,
+        lastCheckedAt: new Date(),
+        errorMessage: dnsResult.errorMessage || null
+      },
+      include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "CUSTOM_DOMAIN_VERIFIED",
+      resourceType: "CustomDomain",
+      resourceId: updated.id,
+      status: dnsResult.verified ? "SUCCESS" : "FAILURE",
+      metadata: { projectId: project.id, domain: updated.domain, verified: dnsResult.verified }
+    });
+
+    return res.json({ verified: dnsResult.verified, domain: formatDomainDto(updated) });
+  } catch (err) {
+    logger.error("Failed to verify custom domain", { domainId: req.params?.domainId, err });
+    return res.status(500).json({ error: "failed_to_verify_domain" });
+  }
+}
+
+export async function handleUpdateProjectDomain(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const domainRow = await prisma.customDomain.findUnique({ where: { id: req.params?.domainId } });
+    if (!domainRow || domainRow.projectId !== project.id) {
+      return res.status(404).json({ error: "domain_not_found" });
+    }
+
+    const targetCheck = await resolveProjectTargetPreview(project.id, req.body?.targetPreviewId);
+    if (!targetCheck.valid) {
+      return res.status(404).json({ error: "target_preview_not_found" });
+    }
+
+    const updated = await prisma.customDomain.update({
+      where: { id: domainRow.id },
+      data: { targetPreviewId: targetCheck.previewId },
+      include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } }
+    });
+
+    return res.json({ domain: formatDomainDto(updated) });
+  } catch (err) {
+    logger.error("Failed to update custom domain", { domainId: req.params?.domainId, err });
+    return res.status(500).json({ error: "failed_to_update_domain" });
+  }
+}
+
+export async function handleDeleteProjectDomain(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const domainRow = await prisma.customDomain.findUnique({ where: { id: req.params?.domainId } });
+    if (!domainRow || domainRow.projectId !== project.id) {
+      return res.status(404).json({ error: "domain_not_found" });
+    }
+
+    await prisma.customDomain.delete({ where: { id: domainRow.id } });
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "CUSTOM_DOMAIN_DELETED",
+      resourceType: "CustomDomain",
+      resourceId: domainRow.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, domain: domainRow.domain }
+    });
+
+    return res.json({ deleted: true, id: domainRow.id });
+  } catch (err) {
+    logger.error("Failed to delete custom domain", { domainId: req.params?.domainId, err });
+    return res.status(500).json({ error: "failed_to_delete_domain" });
+  }
+}
+
+/* ==================== DEPLOYMENT ALIASES ==================== */
+
+export async function handleListProjectAliases(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "VIEWER" });
+    if (!project) return;
+    const rows =
+      (await prisma.deploymentAlias.findMany({
+        where: { projectId: project.id },
+        include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } },
+        orderBy: { createdAt: "desc" }
+      })) || [];
+    return res.json({ aliases: rows.map(formatAliasDto).filter(Boolean) });
+  } catch (err) {
+    logger.error("Failed to list deployment aliases", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_list_aliases" });
+  }
+}
+
+export async function handleCreateProjectAlias(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "DEVELOPER" });
+    if (!project) return;
+
+    const slugCheck = normalizeAliasSlug(req.body?.slug);
+    if (!slugCheck.valid) {
+      return res.status(400).json({ error: "invalid_alias_slug", message: slugCheck.error });
+    }
+
+    const targetCheck = await resolveProjectTargetPreview(project.id, req.body?.targetPreviewId);
+    if (!targetCheck.valid) {
+      return res.status(404).json({ error: "target_preview_not_found" });
+    }
+
+    const branch =
+      typeof req.body?.branch === "string" && isValidBranchName(req.body.branch)
+        ? req.body.branch.trim()
+        : null;
+
+    const existing = await prisma.deploymentAlias.findFirst({ where: { slug: slugCheck.value } });
+    if (existing) {
+      return res.status(409).json({
+        error: "alias_already_taken",
+        message: "This deployment alias slug is already in use."
+      });
+    }
+
+    const created = await prisma.deploymentAlias.create({
+      data: {
+        projectId: project.id,
+        slug: slugCheck.value,
+        targetPreviewId: targetCheck.previewId,
+        branch
+      },
+      include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "DEPLOYMENT_ALIAS_CREATED",
+      resourceType: "DeploymentAlias",
+      resourceId: created.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, slug: created.slug }
+    });
+
+    return res.status(201).json({ alias: formatAliasDto(created) });
+  } catch (err) {
+    logger.error("Failed to create deployment alias", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_create_alias" });
+  }
+}
+
+export async function handleUpdateProjectAlias(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "DEVELOPER" });
+    if (!project) return;
+
+    const aliasRow = await prisma.deploymentAlias.findUnique({ where: { id: req.params?.aliasId } });
+    if (!aliasRow || aliasRow.projectId !== project.id) {
+      return res.status(404).json({ error: "alias_not_found" });
+    }
+
+    const data = {};
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "targetPreviewId")) {
+      const targetCheck = await resolveProjectTargetPreview(project.id, req.body.targetPreviewId);
+      if (!targetCheck.valid) {
+        return res.status(404).json({ error: "target_preview_not_found" });
+      }
+      data.targetPreviewId = targetCheck.previewId;
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "branch")) {
+      const rawBranch = req.body.branch;
+      if (rawBranch === null || (typeof rawBranch === "string" && !rawBranch.trim())) {
+        data.branch = null;
+      } else if (!isValidBranchName(rawBranch)) {
+        return res.status(400).json({ error: "invalid_branch_name" });
+      } else {
+        data.branch = rawBranch.trim();
+      }
+    }
+
+    const updated = await prisma.deploymentAlias.update({
+      where: { id: aliasRow.id },
+      data,
+      include: { targetPreview: { select: { id: true, prNumber: true, status: true, url: true } } }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "DEPLOYMENT_ALIAS_UPDATED",
+      resourceType: "DeploymentAlias",
+      resourceId: updated.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, slug: updated.slug, targetPreviewId: updated.targetPreviewId }
+    });
+
+    return res.json({ alias: formatAliasDto(updated) });
+  } catch (err) {
+    logger.error("Failed to update deployment alias", { aliasId: req.params?.aliasId, err });
+    return res.status(500).json({ error: "failed_to_update_alias" });
+  }
+}
+
+export async function handleDeleteProjectAlias(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const aliasRow = await prisma.deploymentAlias.findUnique({ where: { id: req.params?.aliasId } });
+    if (!aliasRow || aliasRow.projectId !== project.id) {
+      return res.status(404).json({ error: "alias_not_found" });
+    }
+
+    await prisma.deploymentAlias.delete({ where: { id: aliasRow.id } });
+    return res.json({ deleted: true, id: aliasRow.id });
+  } catch (err) {
+    logger.error("Failed to delete deployment alias", { aliasId: req.params?.aliasId, err });
+    return res.status(500).json({ error: "failed_to_delete_alias" });
+  }
+}
+
+/* ==================== ENVIRONMENT CONFIGURATIONS ==================== */
+
+function validateEnvProfileBody(body = {}, { partial = false } = {}) {
+  const data = {};
+
+  if (!partial || Object.prototype.hasOwnProperty.call(body, "name")) {
+    const nameCheck = normalizeEnvironmentName(body.name, { allowAll: false });
+    if (!nameCheck.valid) return { error: "invalid_environment_name", message: nameCheck.error };
+    data.name = nameCheck.value;
+  }
+
+  if (!partial || Object.prototype.hasOwnProperty.call(body, "branchPattern")) {
+    const branchCheck = normalizeBranchPattern(body.branchPattern);
+    if (!branchCheck.valid) return { error: "invalid_branch_pattern", message: branchCheck.error };
+    data.branchPattern = branchCheck.value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "outputDirectory")) {
+    const outCheck = normalizeRepoRelativePath(body.outputDirectory, { allowDot: true });
+    if (!outCheck.valid) return { error: "invalid_path", message: outCheck.error };
+    data.outputDirectory = outCheck.value;
+  }
+
+  for (const cmdField of ["installCommand", "buildCommand", "startCommand"]) {
+    if (Object.prototype.hasOwnProperty.call(body, cmdField)) {
+      const cmdCheck = normalizeBuildCommand(body[cmdField]);
+      if (!cmdCheck.valid) return { error: "invalid_command", message: cmdCheck.error };
+      data[cmdField] = cmdCheck.value;
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "defaultTtlHours")) {
+    const rawTtl = body.defaultTtlHours;
+    if (rawTtl === null || rawTtl === "") {
+      data.defaultTtlHours = null;
+    } else {
+      const parsedTtl = Number(rawTtl);
+      if (!Number.isInteger(parsedTtl) || parsedTtl < 1 || parsedTtl > MAX_PREVIEW_TTL_HOURS) {
+        return { error: "invalid_preview_ttl", message: `TTL must be between 1 and ${MAX_PREVIEW_TTL_HOURS} hours.` };
+      }
+      data.defaultTtlHours = parsedTtl;
+    }
+  }
+
+  return { error: null, data };
+}
+
+export async function handleListProjectEnvironments(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "VIEWER" });
+    if (!project) return;
+
+    const rows =
+      (await prisma.projectEnvironment.findMany({
+        where: { projectId: project.id },
+        orderBy: { createdAt: "asc" }
+      })) || [];
+    return res.json({ environments: rows });
+  } catch (err) {
+    logger.error("Failed to list project environments", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_list_environments" });
+  }
+}
+
+export async function handleCreateProjectEnvironment(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const { error, message, data } = validateEnvProfileBody(req.body || {});
+    if (error) {
+      return res.status(400).json({ error, message });
+    }
+
+    const existing = await prisma.projectEnvironment.findFirst({
+      where: { projectId: project.id, name: data.name }
+    });
+    if (existing) {
+      return res.status(409).json({
+        error: "environment_exists",
+        message: `Environment profile '${data.name}' already exists.`
+      });
+    }
+
+    const created = await prisma.projectEnvironment.create({
+      data: {
+        projectId: project.id,
+        ...data
+      }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_ENVIRONMENT_CREATED",
+      resourceType: "ProjectEnvironment",
+      resourceId: created.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, name: created.name, branchPattern: created.branchPattern }
+    });
+
+    return res.status(201).json({ environment: created });
+  } catch (err) {
+    logger.error("Failed to create environment profile", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_create_environment" });
+  }
+}
+
+export async function handleUpdateProjectEnvironment(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const existing = await prisma.projectEnvironment.findUnique({
+      where: { id: req.params?.envProfileId }
+    });
+    if (!existing || existing.projectId !== project.id) {
+      return res.status(404).json({ error: "environment_not_found" });
+    }
+
+    const { error, message, data } = validateEnvProfileBody(req.body || {}, { partial: true });
+    if (error) {
+      return res.status(400).json({ error, message });
+    }
+
+    const updated = await prisma.projectEnvironment.update({
+      where: { id: existing.id },
+      data
+    });
+
+    return res.json({ environment: updated });
+  } catch (err) {
+    logger.error("Failed to update environment profile", { envProfileId: req.params?.envProfileId, err });
+    return res.status(500).json({ error: "failed_to_update_environment" });
+  }
+}
+
+export async function handleDeleteProjectEnvironment(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const existing = await prisma.projectEnvironment.findUnique({
+      where: { id: req.params?.envProfileId }
+    });
+    if (!existing || existing.projectId !== project.id) {
+      return res.status(404).json({ error: "environment_not_found" });
+    }
+
+    await prisma.projectEnvironment.delete({ where: { id: existing.id } });
+    return res.json({ deleted: true, id: existing.id });
+  } catch (err) {
+    logger.error("Failed to delete environment profile", { envProfileId: req.params?.envProfileId, err });
+    return res.status(500).json({ error: "failed_to_delete_environment" });
+  }
+}
+
 router.get("/", requireAuth, handleListProjects);
 router.get("/presets", requireAuth, handleGetBuildPresets);
 router.get("/:id", requireAuth, handleGetProject);
@@ -1527,5 +2051,18 @@ router.get("/:id/members", requireAuth, handleListProjectMembers);
 router.post("/:id/members", requireAuth, handleAddProjectMember);
 router.patch("/:id/members/:memberId", requireAuth, handleUpdateProjectMember);
 router.delete("/:id/members/:memberId", requireAuth, handleRemoveProjectMember);
+router.get("/:id/domains", requireAuth, handleListProjectDomains);
+router.post("/:id/domains", requireAuth, handleCreateProjectDomain);
+router.post("/:id/domains/:domainId/verify", requireAuth, handleVerifyProjectDomain);
+router.patch("/:id/domains/:domainId", requireAuth, handleUpdateProjectDomain);
+router.delete("/:id/domains/:domainId", requireAuth, handleDeleteProjectDomain);
+router.get("/:id/aliases", requireAuth, handleListProjectAliases);
+router.post("/:id/aliases", requireAuth, handleCreateProjectAlias);
+router.patch("/:id/aliases/:aliasId", requireAuth, handleUpdateProjectAlias);
+router.delete("/:id/aliases/:aliasId", requireAuth, handleDeleteProjectAlias);
+router.get("/:id/environments", requireAuth, handleListProjectEnvironments);
+router.post("/:id/environments", requireAuth, handleCreateProjectEnvironment);
+router.patch("/:id/environments/:envProfileId", requireAuth, handleUpdateProjectEnvironment);
+router.delete("/:id/environments/:envProfileId", requireAuth, handleDeleteProjectEnvironment);
 
 export default router;
