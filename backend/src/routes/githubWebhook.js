@@ -26,6 +26,17 @@ export function setPRHandlers({ onOpenOrSync, onClosed } = {}) {
   closedHandler = onClosed || handlePRClosed;
 }
 
+async function ignoreWebhookDelivery(
+  res,
+  { deliveryId, event, outcome, errorMessage = outcome, responseText = outcome }
+) {
+  if (deliveryId) {
+    await markDeliveryProcessed(deliveryId, { status: "IGNORED", errorMessage });
+  }
+  recordWebhookMetric({ event: event || "unknown", outcome });
+  return res.status(200).send(responseText);
+}
+
 export async function handleGithubWebhook(req, res) {
   const deliveryId = req.header("X-GitHub-Delivery");
   const event = req.header("X-GitHub-Event");
@@ -93,11 +104,21 @@ export async function handleGithubWebhook(req, res) {
     }
 
     if (event !== "pull_request") {
-      if (deliveryId) {
-        await markDeliveryProcessed(deliveryId, { status: "IGNORED" });
-      }
-      recordWebhookMetric({ event: event || "unknown", outcome: "ignored" });
-      return res.status(200).send("ignored");
+      return ignoreWebhookDelivery(res, {
+        deliveryId,
+        event,
+        outcome: "ignored",
+        errorMessage: null,
+        responseText: "ignored"
+      });
+    }
+
+    if (project.isArchived) {
+      return ignoreWebhookDelivery(res, {
+        deliveryId,
+        event,
+        outcome: "project_archived"
+      });
     }
 
     const action = payload.action;
@@ -117,19 +138,33 @@ export async function handleGithubWebhook(req, res) {
 
     if (["opened", "synchronize", "reopened"].includes(action)) {
       if (tier === "FREE") {
-        if (deliveryId) {
-          await markDeliveryProcessed(deliveryId, { status: "IGNORED", errorMessage: "free_tier_blocked" });
-        }
-        recordWebhookMetric({ event, outcome: "free_tier_blocked" });
-        return res.status(200).send("free_tier_blocked");
+        return ignoreWebhookDelivery(res, {
+          deliveryId,
+          event,
+          outcome: "free_tier_blocked"
+        });
       }
 
       if (tier === "HOBBY" && action !== "opened") {
-        if (deliveryId) {
-          await markDeliveryProcessed(deliveryId, { status: "IGNORED", errorMessage: "hobby_sync_ignored" });
+        return ignoreWebhookDelivery(res, {
+          deliveryId,
+          event,
+          outcome: "hobby_sync_ignored"
+        });
+      }
+
+      const allowedBranches = Array.isArray(project.allowedBranches)
+        ? project.allowedBranches.map((branch) => String(branch || "").trim()).filter(Boolean)
+        : [];
+      if (allowedBranches.length > 0) {
+        const baseRef = payload.pull_request?.base?.ref;
+        if (baseRef && !allowedBranches.includes(baseRef)) {
+          return ignoreWebhookDelivery(res, {
+            deliveryId,
+            event,
+            outcome: "branch_filtered"
+          });
         }
-        recordWebhookMetric({ event, outcome: "hobby_sync_ignored" });
-        return res.status(200).send("hobby_sync_ignored");
       }
 
       // 3. Untrusted fork-PR gate: prevent arbitrary Dockerfile/build code execution from external forks unless explicitly enabled
@@ -140,10 +175,6 @@ export async function handleGithubWebhook(req, res) {
         Boolean(headFullName && baseFullName && headFullName !== baseFullName);
 
       if (isForkPR && !project.allowForkBuilds) {
-        if (deliveryId) {
-          await markDeliveryProcessed(deliveryId, { status: "IGNORED", errorMessage: "fork_pr_blocked" });
-        }
-        recordWebhookMetric({ event, outcome: "fork_pr_blocked" });
         await recordHttpAudit(req, {
           actorUserId: project.userId,
           actorType: "WEBHOOK",
@@ -153,7 +184,11 @@ export async function handleGithubWebhook(req, res) {
           status: "DENIED",
           metadata: { prNumber, headFullName, baseFullName }
         });
-        return res.status(200).send("fork_pr_blocked");
+        return ignoreWebhookDelivery(res, {
+          deliveryId,
+          event,
+          outcome: "fork_pr_blocked"
+        });
       }
 
       // 4. Unified tenant concurrency & preview quota enforcement
@@ -174,10 +209,6 @@ export async function handleGithubWebhook(req, res) {
       });
 
       if (!quota.allowed) {
-        if (deliveryId) {
-          await markDeliveryProcessed(deliveryId, { status: "IGNORED", errorMessage: quota.code });
-        }
-        recordWebhookMetric({ event, outcome: "quota_exceeded" });
         await recordHttpAudit(req, {
           actorUserId: project.userId,
           actorType: "WEBHOOK",
@@ -187,7 +218,13 @@ export async function handleGithubWebhook(req, res) {
           status: "DENIED",
           metadata: { prNumber, code: quota.code }
         });
-        return res.status(200).send("quota_exceeded");
+        return ignoreWebhookDelivery(res, {
+          deliveryId,
+          event,
+          outcome: "quota_exceeded",
+          errorMessage: quota.code,
+          responseText: "quota_exceeded"
+        });
       }
 
       const actionToSource = {

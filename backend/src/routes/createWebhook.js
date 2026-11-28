@@ -1,10 +1,10 @@
 // backend/src/routes/createWebhook.js
 import express from "express";
-import axios from "axios";
 import { requireAuth } from "../middleware/auth.js";
 import { getTierLimits } from "../middleware/tierLimits.js";
 import { prisma } from "../db.js";
-import { decryptSecret, encryptSecret } from "../services/cryptoService.js";
+import { decryptSecret } from "../services/cryptoService.js";
+import { registerProjectWebhook } from "../services/githubRepoService.js";
 import { isValidRepoCoordinates } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 import { recordHttpAudit } from "../services/auditService.js";
@@ -56,41 +56,12 @@ export async function handleCreateWebhook(req, res) {
       });
     }
 
-    const plainWebhookSecret = decryptSecret(project.webhookSecret);
-    const webhookUrl = `${baseUrl.replace(/\/+$/, "")}/webhooks/github`;
-    const githubApiUrl = `https://api.github.com/repos/${encodeURIComponent(project.repoOwner)}/${encodeURIComponent(project.repoName)}/hooks`;
-
-    const ghResponse = await axios.post(
-      githubApiUrl,
-      {
-        name: "web",
-        config: {
-          url: webhookUrl,
-          content_type: "json",
-          secret: plainWebhookSecret
-        },
-        events: ["pull_request"],
-        active: true
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${ghAccessToken}`,
-          Accept: "application/vnd.github.v3+json"
-        }
-      }
-    );
-
-    const webhookId = ghResponse.data?.id ? String(ghResponse.data.id) : null;
-
-    if (webhookId) {
-      await prisma.project.update({
-        where: { id: projectId },
-        data: {
-          webhookId,
-          accessToken: encryptSecret(ghAccessToken)
-        }
-      });
-    }
+    const { webhookId } = await registerProjectWebhook({
+      project,
+      accessToken: ghAccessToken,
+      baseUrl,
+      client: prisma
+    });
 
     await recordHttpAudit(req, {
       actorUserId: user?.id || null,

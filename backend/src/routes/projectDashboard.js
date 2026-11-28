@@ -20,7 +20,7 @@ const AUDIT_ACTION_LABELS = {
   FORK_PR_BLOCKED: "Blocked external fork PR build"
 };
 
-function computeDeploymentStats({ projects, builds, totalBuilds, completedBuilds, failedBuilds }) {
+export function computeDeploymentStats({ projects, builds, totalBuilds, completedBuilds, failedBuilds }) {
   let livePreviews = 0;
   let buildingPreviews = 0;
   let errorPreviews = 0;
@@ -41,6 +41,9 @@ function computeDeploymentStats({ projects, builds, totalBuilds, completedBuilds
     }
   }
 
+  const activeProjects = projects.filter((p) => !p.isArchived).length;
+  const archivedProjects = projects.filter((p) => Boolean(p.isArchived)).length;
+
   const finishedCount = completedBuilds + failedBuilds;
   const successRate =
     finishedCount > 0 ? Math.round((completedBuilds / finishedCount) * 100) : null;
@@ -57,6 +60,8 @@ function computeDeploymentStats({ projects, builds, totalBuilds, completedBuilds
 
   return {
     totalProjects: projects.length,
+    activeProjects,
+    archivedProjects,
     totalPreviews: activePreviews,
     livePreviews,
     buildingPreviews,

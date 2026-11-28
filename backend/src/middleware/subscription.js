@@ -16,7 +16,7 @@ export async function assertRepoQuota(user) {
   const max = limits.maxProjects;
   if (!Number.isFinite(max)) return true;
 
-  const count = await prisma.project.count({ where: { userId: user.id } });
+  const count = await prisma.project.count({ where: { userId: user.id, isArchived: false } });
   if (count >= max) {
     const err = new Error("Tier " + (user.tier || "FREE") + " allows max " + max + " connected repos");
     err.code = "REPO_QUOTA_EXCEEDED";
