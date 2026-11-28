@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -53,6 +53,13 @@ export default function ProjectGitHubSection({
   const [saving, setSaving] = useState(false);
   const [webhookBusy, setWebhookBusy] = useState(false);
 
+  const projectDefaultBranchRef = useRef(project?.defaultBranch);
+  const branchRequestSeqRef = useRef(0);
+
+  useEffect(() => {
+    projectDefaultBranchRef.current = project?.defaultBranch;
+  }, [project?.defaultBranch]);
+
   useEffect(() => {
     setDefaultBranch(project?.defaultBranch || "main");
     const allowed = projectBranchesKey ? projectBranchesKey.split("\0") : [];
@@ -62,11 +69,18 @@ export default function ProjectGitHubSection({
   }, [project?.id, project?.defaultBranch, projectBranchesKey, project?.allowForkBuilds]);
 
   const loadBranches = useCallback(async () => {
-    if (!project?.id) return;
+    const seq = ++branchRequestSeqRef.current;
+    if (!project?.id) {
+      setBranchesLoading(false);
+      return;
+    }
+
     setBranchesLoading(true);
     setBranchWarning(null);
     try {
       const res = await api.get(`/api/projects/${project.id}/github/branches`);
+      if (seq !== branchRequestSeqRef.current) return;
+
       const data = res.data || {};
       const parsed = (Array.isArray(data.branches) ? data.branches : [])
         .map(normalizeBranchItem)
@@ -80,10 +94,11 @@ export default function ProjectGitHubSection({
         setBranchWarning("Branches could not be synced from GitHub. Enter branches manually.");
       }
 
-      if (!project.defaultBranch && data.defaultBranch) {
+      if (!projectDefaultBranchRef.current && data.defaultBranch) {
         setDefaultBranch(data.defaultBranch);
       }
     } catch (err) {
+      if (seq !== branchRequestSeqRef.current) return;
       setGithubBranches([]);
       setGithubSynced(false);
       setBranchWarning(
@@ -92,9 +107,11 @@ export default function ProjectGitHubSection({
           "Could not load GitHub branches. Configure branches manually."
       );
     } finally {
-      setBranchesLoading(false);
+      if (seq === branchRequestSeqRef.current) {
+        setBranchesLoading(false);
+      }
     }
-  }, [project?.id, project?.defaultBranch]);
+  }, [project?.id]);
 
   useEffect(() => {
     loadBranches();
