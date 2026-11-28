@@ -715,4 +715,231 @@ describe("ProjectDetails Workspace", () => {
       });
     });
   });
+
+  it("manages custom domains, deployment aliases, environments, and scoped env vars (Phase 4F)", async () => {
+    const user = userEvent.setup();
+
+    let domainList = [
+      {
+        id: "dom_1",
+        domain: "preview.acme.dev",
+        status: "PENDING",
+        targetPreviewId: "prev_1",
+        targetPreview: { id: "prev_1", prNumber: 42, status: "RUNNING", url: "https://pr-42.preview.local" },
+        setup: {
+          txtRecordName: "_prreview-verify.preview.acme.dev",
+          txtRecordValue: "prreview-verify=tok_1",
+          cnameRecordName: "preview.acme.dev",
+          cnameRecordValue: "proxy.preview.local"
+        }
+      }
+    ];
+    let aliasList = [
+      {
+        id: "ali_1",
+        slug: "staging",
+        branch: "main",
+        targetPreviewId: "prev_1",
+        targetPreview: { id: "prev_1", prNumber: 42, status: "RUNNING", url: "https://pr-42.preview.local" },
+        url: "https://staging.preview.local"
+      }
+    ];
+    let envProfiles = [
+      {
+        id: "envp_1",
+        name: "staging",
+        branchPattern: "release/*",
+        installCommand: "npm ci",
+        buildCommand: "npm run build:staging",
+        outputDirectory: "dist",
+        startCommand: "npm start",
+        defaultTtlHours: 72
+      }
+    ];
+
+    api.get.mockImplementation((url) => {
+      if (url === "/api/projects/proj_1") {
+        return Promise.resolve({
+          data: {
+            project: { ...sampleProject, currentUserRole: "OWNER" },
+            previews: [
+              { id: "prev_1", prNumber: 42, status: "RUNNING", url: "https://pr-42.preview.local" },
+              { id: "prev_2", prNumber: 43, status: "RUNNING", url: "https://pr-43.preview.local" }
+            ],
+            envVarCount: 0
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/domains") {
+        return Promise.resolve({ data: { domains: domainList } });
+      }
+      if (url === "/api/projects/proj_1/aliases") {
+        return Promise.resolve({ data: { aliases: aliasList } });
+      }
+      if (url === "/api/projects/proj_1/environments") {
+        return Promise.resolve({ data: { environments: envProfiles } });
+      }
+      if (url === "/api/projects/proj_1/env") {
+        return Promise.resolve({ data: { envVars: [] } });
+      }
+      if (url === "/api/projects/proj_1/builds") {
+        return Promise.resolve({ data: { builds: [] } });
+      }
+      if (url === "/api/projects/presets") {
+        return Promise.resolve({ data: { presets: [] } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.post.mockImplementation((url, body) => {
+      if (url === "/api/projects/proj_1/domains") {
+        const created = {
+          id: "dom_2",
+          domain: body.domain,
+          status: "PENDING",
+          targetPreviewId: body.targetPreviewId || null,
+          targetPreview: null,
+          setup: {
+            txtRecordName: `_prreview-verify.${body.domain}`,
+            txtRecordValue: "prreview-verify=tok_2",
+            cnameRecordName: body.domain,
+            cnameRecordValue: "proxy.preview.local"
+          }
+        };
+        domainList = [created, ...domainList];
+        return Promise.resolve({ data: { domain: created } });
+      }
+      if (url === "/api/projects/proj_1/domains/dom_1/verify") {
+        domainList = domainList.map((d) => (d.id === "dom_1" ? { ...d, status: "VERIFIED" } : d));
+        return Promise.resolve({ data: { verified: true, domain: domainList.find((d) => d.id === "dom_1") } });
+      }
+      if (url === "/api/projects/proj_1/aliases") {
+        const created = {
+          id: "ali_2",
+          slug: body.slug,
+          branch: body.branch || null,
+          targetPreviewId: body.targetPreviewId || null,
+          targetPreview: null,
+          url: `https://${body.slug}.preview.local`
+        };
+        aliasList = [created, ...aliasList];
+        return Promise.resolve({ data: { alias: created } });
+      }
+      if (url === "/api/projects/proj_1/environments") {
+        const created = { id: "envp_2", ...body };
+        envProfiles = [...envProfiles, created];
+        return Promise.resolve({ data: { environment: created } });
+      }
+      if (url === "/api/projects/proj_1/env") {
+        return Promise.resolve({
+          data: {
+            envVar: {
+              id: "env_scoped_1",
+              key: body.key,
+              value: null,
+              maskedValue: "••••",
+              isSecret: Boolean(body.isSecret),
+              exposeAtBuild: Boolean(body.exposeAtBuild),
+              environment: body.environment || "ALL"
+            }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.patch.mockImplementation((url, body) => {
+      if (url === "/api/projects/proj_1/aliases/ali_1") {
+        aliasList = aliasList.map((a) =>
+          a.id === "ali_1" ? { ...a, targetPreviewId: body.targetPreviewId } : a
+        );
+        return Promise.resolve({ data: { alias: aliasList.find((a) => a.id === "ali_1") } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    renderProjectWorkspace("/projects/proj_1?tab=domains");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("preview.acme.dev").length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getByText(/prreview-verify=tok_1/)).toBeInTheDocument();
+    expect(screen.getByText("https://staging.preview.local")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/custom domain/i), "demo.acme.dev");
+    await user.click(screen.getByRole("button", { name: /add domain/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/domains", {
+        domain: "demo.acme.dev",
+        targetPreviewId: ""
+      });
+    });
+
+    const verifyButtons = screen.getAllByRole("button", { name: /verify dns/i });
+    await user.click(verifyButtons[verifyButtons.length - 1]);
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/domains/dom_1/verify");
+    });
+
+    await user.type(screen.getByLabelText(/alias slug/i), "canary");
+    await user.click(screen.getByRole("button", { name: /create alias/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/aliases", {
+        slug: "canary",
+        targetPreviewId: "",
+        branch: ""
+      });
+    });
+
+    await user.selectOptions(screen.getByLabelText("Promote preview for staging"), "prev_2");
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1/aliases/ali_1", {
+        targetPreviewId: "prev_2"
+      });
+    });
+
+    // Switch to Environments tab and create a new environment profile
+    await user.click(screen.getByRole("button", { name: /^environments$/i }));
+    await waitFor(() => {
+      expect(screen.getByText("release/*")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/environment name/i), "production");
+    await user.type(screen.getByLabelText(/branch pattern/i), "main");
+    await user.click(screen.getByRole("button", { name: /save environment/i }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/environments", {
+        name: "production",
+        branchPattern: "main",
+        installCommand: "",
+        buildCommand: "",
+        outputDirectory: "",
+        startCommand: "",
+        defaultTtlHours: ""
+      });
+    });
+
+    // Switch to Settings tab and save an environment-scoped variable
+    await user.click(screen.getByRole("button", { name: /^settings$/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/environment scope/i)).toBeInTheDocument();
+    });
+
+    await user.clear(screen.getByLabelText(/environment scope/i));
+    await user.type(screen.getByLabelText(/environment scope/i), "staging");
+    await user.type(screen.getByLabelText(/^key$/i), "STAGING_FLAG");
+    await user.type(screen.getByLabelText(/^value$/i), "enabled");
+    await user.click(screen.getByRole("button", { name: /save variable/i }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/env", {
+        key: "STAGING_FLAG",
+        value: "enabled",
+        isSecret: true,
+        exposeAtBuild: false,
+        environment: "staging"
+      });
+    });
+  });
 });

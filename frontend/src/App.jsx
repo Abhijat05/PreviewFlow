@@ -7,6 +7,7 @@ import { useAuth } from "./context/AuthContext.jsx";
 
 // Route-level code-splitting with React.lazy
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const Analytics = lazy(() => import("./pages/Analytics.jsx"));
 const ProjectDetails = lazy(() => import("./pages/ProjectDetails.jsx"));
 const PreviewDetails = lazy(() => import("./pages/PreviewDetails.jsx"));
 const ConnectRepo = lazy(() => import("./pages/ConnectRepo.jsx"));
@@ -48,6 +49,16 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Analytics & Usage */}
+        <Route
+          path="/analytics"
+          element={
+            <ProtectedRoute>
+              <Analytics />
             </ProtectedRoute>
           }
         />

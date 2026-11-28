@@ -47,6 +47,7 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
 
   const [newKey, setNewKey] = useState("");
   const [newValue, setNewValue] = useState("");
+  const [newEnvironment, setNewEnvironment] = useState("ALL");
   const [newIsSecret, setNewIsSecret] = useState(true);
   const [newExposeAtBuild, setNewExposeAtBuild] = useState(false);
   const [showNewValue, setShowNewValue] = useState(false);
@@ -125,12 +126,18 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
 
     setSubmitting(true);
     try {
-      const res = await api.post(`/api/projects/${projectId}/env`, {
+      const trimmedEnv = newEnvironment.trim();
+      const payload = {
         key: normalizedKey,
         value: newValue,
         isSecret: newIsSecret,
-        exposeAtBuild: newExposeAtBuild
-      });
+        exposeAtBuild: newExposeAtBuild,
+        ...(trimmedEnv && trimmedEnv.toUpperCase() !== "ALL"
+          ? { environment: trimmedEnv.toLowerCase() }
+          : {})
+      };
+      const res = await api.post(`/api/projects/${projectId}/env`, payload);
+      setNewEnvironment("ALL");
 
       const saved = res.data?.envVar;
       if (saved) {
@@ -319,7 +326,7 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
 
       {/* Inline Upsert Form */}
       <form onSubmit={handleUpsert} className="p-5 border-b border-neutral-200 bg-neutral-50/30 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1">
             <label htmlFor="env-var-key" className="block text-xs font-medium text-neutral-700">
               Key
@@ -363,6 +370,24 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                 </button>
               )}
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="env-var-environment" className="block text-xs font-medium text-neutral-700">
+              Environment scope
+            </label>
+            <input
+              id="env-var-environment"
+              aria-label="Environment scope"
+              type="text"
+              value={newEnvironment}
+              onChange={(e) => setNewEnvironment(e.target.value)}
+              placeholder="ALL"
+              className="w-full px-3 py-2 text-xs sm:text-sm font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+            />
+            <p className="text-[11px] font-mono text-neutral-500">
+              ALL or environment profile name
+            </p>
           </div>
         </div>
 
@@ -490,6 +515,12 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-medium">
                           <Box className="w-2.5 h-2.5" />
                           Build arg
+                        </span>
+                      )}
+
+                      {env.environment && env.environment !== "ALL" && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[10px] font-mono font-medium">
+                          env:{env.environment}
                         </span>
                       )}
                     </div>

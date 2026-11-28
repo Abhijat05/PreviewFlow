@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import api from "../api.js";
 import { useSocket } from "../context/SocketContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import Logs from "./Logs.jsx";
 import PlanChangeModal from "../components/PlanChangeModal.jsx";
 import Toast from "../components/Toast.jsx";
@@ -14,6 +14,7 @@ import NotificationCenter from "../components/notifications/NotificationCenter.j
 
 import {
   AlertCircle,
+  BarChart3,
   Crown,
   FolderGit2,
   GitPullRequest,
@@ -445,6 +446,14 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <Link
+              to="/analytics"
+              className="px-3 py-2 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-colors"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-neutral-500" />
+              Analytics
+            </Link>
+
             <NotificationCenter
               initialNotifications={overviewNotifications}
               initialUnreadCount={unreadNotifications}

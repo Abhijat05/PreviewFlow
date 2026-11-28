@@ -6,8 +6,10 @@ import {
   ArrowLeft,
   ExternalLink,
   GitBranch,
+  Globe,
   History,
   KeyRound,
+  Layers,
   RefreshCw,
   Settings,
   Users,
@@ -25,6 +27,8 @@ import ProjectBuildSettingsSection from "../components/project/ProjectBuildSetti
 import ProjectGitHubSection from "../components/project/ProjectGitHubSection.jsx";
 import ProjectEnvVarsSection from "../components/project/ProjectEnvVarsSection.jsx";
 import ProjectTeamSection from "../components/project/ProjectTeamSection.jsx";
+import ProjectDomainsSection from "../components/project/ProjectDomainsSection.jsx";
+import ProjectEnvironmentsSection from "../components/project/ProjectEnvironmentsSection.jsx";
 import ProjectDangerZone from "../components/project/ProjectDangerZone.jsx";
 
 function ProjectWorkspaceSkeleton() {
@@ -64,7 +68,15 @@ export default function ProjectDetails() {
 
   const tabParam = searchParams.get("tab");
   const activeTab =
-    tabParam === "settings" ? "settings" : tabParam === "team" ? "team" : "builds";
+    tabParam === "settings"
+      ? "settings"
+      : tabParam === "team"
+        ? "team"
+        : tabParam === "domains"
+          ? "domains"
+          : tabParam === "environments"
+            ? "environments"
+            : "builds";
 
   const [project, setProject] = useState(null);
   const [previews, setPreviews] = useState([]);
@@ -282,6 +294,32 @@ export default function ProjectDetails() {
                 </button>
                 <button
                   type="button"
+                  aria-pressed={activeTab === "domains"}
+                  onClick={() => handleTabChange("domains")}
+                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    activeTab === "domains"
+                      ? "bg-white text-neutral-950 shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  Domains
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "environments"}
+                  onClick={() => handleTabChange("environments")}
+                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    activeTab === "environments"
+                      ? "bg-white text-neutral-950 shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  Environments
+                </button>
+                <button
+                  type="button"
                   aria-pressed={activeTab === "team"}
                   onClick={() => handleTabChange("team")}
                   className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
@@ -355,6 +393,19 @@ export default function ProjectDetails() {
             projectId={project.id}
             isArchived={isArchived}
             onViewLogs={(previewId) => setActiveLogId(previewId)}
+            showToast={showToast}
+          />
+        ) : activeTab === "domains" ? (
+          <ProjectDomainsSection
+            projectId={project.id}
+            previews={previews}
+            currentUserRole={project.currentUserRole || "OWNER"}
+            showToast={showToast}
+          />
+        ) : activeTab === "environments" ? (
+          <ProjectEnvironmentsSection
+            projectId={project.id}
+            currentUserRole={project.currentUserRole || "OWNER"}
             showToast={showToast}
           />
         ) : activeTab === "team" ? (

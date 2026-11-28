@@ -83,6 +83,8 @@ export default function PreviewDetails() {
   const [latestBuild, setLatestBuild] = useState(null);
   const [builds, setBuilds] = useState([]);
   const [annotations, setAnnotations] = useState([]);
+  const [domains, setDomains] = useState([]);
+  const [aliases, setAliases] = useState([]);
   const [liveStage, setLiveStage] = useState(null);
 
   const [loading, setLoading] = useState(true);
@@ -132,6 +134,8 @@ export default function PreviewDetails() {
       setLatestBuild(data.latestBuild || data.activeBuild || null);
       setBuilds(Array.isArray(data.builds) ? data.builds : []);
       setAnnotations(Array.isArray(data.annotations) ? data.annotations : []);
+      setDomains(Array.isArray(data.domains) ? data.domains : []);
+      setAliases(Array.isArray(data.aliases) ? data.aliases : []);
     } catch (err) {
       if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setError(
@@ -316,6 +320,33 @@ export default function PreviewDetails() {
                 {pill.label}
               </span>
               {project?.framework && <FrameworkBadge framework={project.framework} />}
+              {preview?.environmentName && (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-mono font-medium">
+                  Env: {preview.environmentName}
+                </span>
+              )}
+              {domains.map((dom) => (
+                <a
+                  key={dom.id}
+                  href={`https://${dom.domain}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-mono hover:bg-emerald-100 transition-colors"
+                >
+                  {dom.domain}
+                </a>
+              ))}
+              {aliases.map((alias) => (
+                <a
+                  key={alias.id}
+                  href={alias.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[11px] font-mono hover:bg-neutral-200 transition-colors"
+                >
+                  Alias: {alias.slug}
+                </a>
+              ))}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

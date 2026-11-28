@@ -382,4 +382,37 @@ describe("PreviewDetails Workspace (Phase 4C)", () => {
       expect(screen.queryByText("Ready for release sign-off")).not.toBeInTheDocument();
     });
   });
+
+  it("renders environment profile badge, verified custom domains, and deployment aliases", async () => {
+    api.get.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c") {
+        return Promise.resolve({
+          data: {
+            preview: { ...samplePreview, environmentName: "staging" },
+            project: sampleProject,
+            latestBuild: sampleBuilds[0],
+            builds: sampleBuilds,
+            annotations: [],
+            domains: [{ id: "dom_1", domain: "preview.acme.dev", status: "VERIFIED" }],
+            aliases: [{ id: "ali_1", slug: "staging", url: "https://staging.preview.local" }]
+          }
+        });
+      }
+      if (url === "/api/preview/prev_4c/logs") {
+        return Promise.resolve({ data: { logs: "Server live" } });
+      }
+      if (url === "/api/previews/prev_4c/compare") {
+        return Promise.resolve({ data: { builds: sampleBuilds, comparison: { sameCommit: true, files: [] } } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    renderPreviewPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Env: staging")).toBeInTheDocument();
+    });
+    expect(screen.getByText("preview.acme.dev")).toBeInTheDocument();
+    expect(screen.getByText("Alias: staging")).toBeInTheDocument();
+  });
 });
