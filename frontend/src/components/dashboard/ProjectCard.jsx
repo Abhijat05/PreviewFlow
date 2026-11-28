@@ -388,6 +388,11 @@ export default function ProjectCard({
 
             <div className="flex flex-wrap items-center gap-2 mt-1">
               <FrameworkBadge framework={project.framework} />
+              {project.currentUserRole && project.currentUserRole !== "OWNER" && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-medium">
+                  Shared · {project.currentUserRole.charAt(0) + project.currentUserRole.slice(1).toLowerCase()}
+                </span>
+              )}
               <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${overallBadge}`}>
                 {overallLabel}
               </span>

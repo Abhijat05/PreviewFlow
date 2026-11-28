@@ -173,6 +173,15 @@ describe("Dashboard Overview & Quick Actions (Phase 4A)", () => {
     expect(screen.getByText(/web-app · PR #7/i)).toBeInTheDocument();
     expect(screen.getByText(/feat\/dashboard · abcdef1/i)).toBeInTheDocument();
 
+    // Filter Activity tab by Builds vs Collaboration category cleanly
+    await user.click(screen.getByRole("button", { name: /^activity$/i }));
+    await user.click(screen.getByRole("button", { name: /^builds$/i }));
+    expect(screen.queryByText("Connected repository")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^collaboration$/i }));
+    expect(screen.getByText("Connected repository")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^all events$/i }));
+    expect(screen.getByText("Connected repository")).toBeInTheDocument();
+
     // Open Logs drawer from project card quick action
     await user.click(screen.getByRole("button", { name: /latest logs/i }));
     expect(screen.getByTestId("mock-logs-drawer")).toHaveTextContent("Logs for prev_1");

@@ -10,6 +10,7 @@ import DashboardStatsStrip from "../components/dashboard/DashboardStatsStrip.jsx
 import ProjectCard from "../components/dashboard/ProjectCard.jsx";
 import ActivityTimeline from "../components/dashboard/ActivityTimeline.jsx";
 import QuickCreateProjectDrawer from "../components/dashboard/QuickCreateProjectDrawer.jsx";
+import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
 
 import {
   AlertCircle,
@@ -104,6 +105,8 @@ export default function Dashboard() {
   const [serverStats, setServerStats] = useState(null);
   const [recentBuilds, setRecentBuilds] = useState([]);
   const [activity, setActivity] = useState([]);
+  const [overviewNotifications, setOverviewNotifications] = useState([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(null);
@@ -137,6 +140,10 @@ export default function Dashboard() {
       setServerStats(payload.stats || null);
       setRecentBuilds(Array.isArray(payload.recentBuilds) ? payload.recentBuilds : []);
       setActivity(Array.isArray(payload.activity) ? payload.activity : []);
+      setOverviewNotifications(Array.isArray(payload.notifications) ? payload.notifications : []);
+      setUnreadNotifications(
+        typeof payload.unreadNotificationCount === "number" ? payload.unreadNotificationCount : 0
+      );
     }
   }, []);
 
@@ -438,6 +445,13 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <NotificationCenter
+              initialNotifications={overviewNotifications}
+              initialUnreadCount={unreadNotifications}
+              fetchOnOpenOnly
+              showToast={(msg, type) => setToast({ message: msg, type })}
+            />
+
             <button
               type="button"
               onClick={() => refreshData({ silent: true })}

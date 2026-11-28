@@ -20,6 +20,7 @@ import PreviewBuildProgress from "../components/preview/PreviewBuildProgress.jsx
 import PreviewExpirationCard from "../components/preview/PreviewExpirationCard.jsx";
 import PreviewCommitCompare from "../components/preview/PreviewCommitCompare.jsx";
 import PreviewAnnotationsCard from "../components/preview/PreviewAnnotationsCard.jsx";
+import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
 import MonitoringPanel from "../components/MonitoringPanel.jsx";
 import Logs from "./Logs.jsx";
 
@@ -318,6 +319,8 @@ export default function PreviewDetails() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <NotificationCenter showToast={showToast} fetchOnOpenOnly />
+
               {isBuilding && (
                 <button
                   type="button"

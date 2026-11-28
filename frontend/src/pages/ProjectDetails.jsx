@@ -10,18 +10,21 @@ import {
   KeyRound,
   RefreshCw,
   Settings,
+  Users,
   Webhook
 } from "lucide-react";
 import api from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import Logs from "./Logs.jsx";
 import Toast from "../components/Toast.jsx";
+import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
 import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
 import ProjectBuildHistory from "../components/project/ProjectBuildHistory.jsx";
 import ProjectGeneralSection from "../components/project/ProjectGeneralSection.jsx";
 import ProjectBuildSettingsSection from "../components/project/ProjectBuildSettingsSection.jsx";
 import ProjectGitHubSection from "../components/project/ProjectGitHubSection.jsx";
 import ProjectEnvVarsSection from "../components/project/ProjectEnvVarsSection.jsx";
+import ProjectTeamSection from "../components/project/ProjectTeamSection.jsx";
 import ProjectDangerZone from "../components/project/ProjectDangerZone.jsx";
 
 function ProjectWorkspaceSkeleton() {
@@ -59,7 +62,9 @@ export default function ProjectDetails() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { tier: userTier } = useAuth();
 
-  const activeTab = searchParams.get("tab") === "settings" ? "settings" : "builds";
+  const tabParam = searchParams.get("tab");
+  const activeTab =
+    tabParam === "settings" ? "settings" : tabParam === "team" ? "team" : "builds";
 
   const [project, setProject] = useState(null);
   const [previews, setPreviews] = useState([]);
@@ -253,38 +258,55 @@ export default function ProjectDetails() {
               </div>
             </div>
 
-            {/* Section Tabs */}
-            <div
-              role="group"
-              aria-label="Project sections"
-              className="inline-flex bg-neutral-100 border border-neutral-200 p-1 rounded-lg text-xs shadow-sm"
-            >
-              <button
-                type="button"
-                aria-pressed={activeTab === "builds"}
-                onClick={() => handleTabChange("builds")}
-                className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                  activeTab === "builds"
-                    ? "bg-white text-neutral-950 shadow-sm"
-                    : "text-neutral-600 hover:text-neutral-900"
-                }`}
+            {/* Section Tabs & Notification Center */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <NotificationCenter showToast={showToast} fetchOnOpenOnly />
+
+              <div
+                role="group"
+                aria-label="Project sections"
+                className="inline-flex bg-neutral-100 border border-neutral-200 p-1 rounded-lg text-xs shadow-sm"
               >
-                <History className="w-3.5 h-3.5" />
-                Build History
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeTab === "settings"}
-                onClick={() => handleTabChange("settings")}
-                className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                  activeTab === "settings"
-                    ? "bg-white text-neutral-950 shadow-sm"
-                    : "text-neutral-600 hover:text-neutral-900"
-                }`}
-              >
-                <Settings className="w-3.5 h-3.5" />
-                Settings
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "builds"}
+                  onClick={() => handleTabChange("builds")}
+                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    activeTab === "builds"
+                      ? "bg-white text-neutral-950 shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Build History
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "team"}
+                  onClick={() => handleTabChange("team")}
+                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    activeTab === "team"
+                      ? "bg-white text-neutral-950 shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  Team
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "settings"}
+                  onClick={() => handleTabChange("settings")}
+                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    activeTab === "settings"
+                      ? "bg-white text-neutral-950 shadow-sm"
+                      : "text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                  Settings
+                </button>
+              </div>
             </div>
           </div>
 
@@ -333,6 +355,12 @@ export default function ProjectDetails() {
             projectId={project.id}
             isArchived={isArchived}
             onViewLogs={(previewId) => setActiveLogId(previewId)}
+            showToast={showToast}
+          />
+        ) : activeTab === "team" ? (
+          <ProjectTeamSection
+            projectId={project.id}
+            currentUserRole={project.currentUserRole || "OWNER"}
             showToast={showToast}
           />
         ) : (

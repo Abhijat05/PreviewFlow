@@ -577,4 +577,142 @@ describe("ProjectDetails Workspace", () => {
       });
     });
   });
+
+  it("supports team member invites, role management, member removal, and GitHub PR sync toggles", async () => {
+    const user = userEvent.setup();
+    const membersState = [
+      {
+        id: "owner_u1",
+        projectId: "proj_1",
+        userId: "u1",
+        role: "OWNER",
+        status: "ACTIVE",
+        isOwner: true,
+        user: { id: "u1", name: "Owner", githubUsername: "octocat" }
+      }
+    ];
+
+    api.get.mockImplementation((url) => {
+      if (url === "/api/projects/proj_1") {
+        return Promise.resolve({
+          data: {
+            project: {
+              ...sampleProject,
+              currentUserRole: "OWNER",
+              enableGithubStatusSync: true,
+              enableGithubPrComments: true
+            },
+            previews: [],
+            envVarCount: 0
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/members") {
+        return Promise.resolve({
+          data: {
+            currentUserRole: "OWNER",
+            members: membersState
+          }
+        });
+      }
+      return Promise.resolve({ data: { branches: [], envVars: [] } });
+    });
+
+    api.post.mockImplementation((url, body) => {
+      if (url === "/api/projects/proj_1/members") {
+        const added = {
+          id: "mem_2",
+          projectId: "proj_1",
+          userId: null,
+          invitedHandle: body.identifier.replace(/^@/, "").toLowerCase(),
+          role: body.role,
+          status: "PENDING",
+          isOwner: false,
+          user: null
+        };
+        membersState.push(added);
+        return Promise.resolve({ data: { member: added } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.patch.mockImplementation((url, body) => {
+      if (url === "/api/projects/proj_1/members/mem_2") {
+        return Promise.resolve({
+          data: {
+            member: {
+              id: "mem_2",
+              projectId: "proj_1",
+              invitedHandle: "teammate",
+              role: body.role,
+              status: "PENDING",
+              isOwner: false
+            }
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1") {
+        return Promise.resolve({
+          data: {
+            project: { ...sampleProject, ...body }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.delete.mockResolvedValue({ data: { removed: true, id: "mem_2" } });
+
+    renderProjectWorkspace("/projects/proj_1?tab=team");
+
+    await waitFor(() => {
+      expect(screen.getByText("@octocat")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText(/github username or email/i), "@teammate");
+    await user.selectOptions(screen.getByLabelText("Member role"), "DEVELOPER");
+    await user.click(screen.getByRole("button", { name: /invite member/i }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/members", {
+        identifier: "@teammate",
+        role: "DEVELOPER"
+      });
+      expect(screen.getByText("@teammate")).toBeInTheDocument();
+      expect(screen.getByText("Pending")).toBeInTheDocument();
+    });
+
+    await user.selectOptions(screen.getByLabelText("Role for mem_2"), "ADMIN");
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1/members/mem_2", {
+        role: "ADMIN"
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "Remove mem_2" }));
+    await waitFor(() => {
+      expect(api.delete).toHaveBeenCalledWith("/api/projects/proj_1/members/mem_2");
+      expect(screen.queryByText("@teammate")).not.toBeInTheDocument();
+    });
+
+    // Switch to Settings tab and toggle GitHub PR status & sticky comment integration
+    await user.click(screen.getByRole("button", { name: /^settings$/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("checkbox", { name: /sync github pr deployment statuses/i })
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("checkbox", { name: /sync github pr deployment statuses/i }));
+    await user.click(screen.getByRole("button", { name: /save branch settings/i }));
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1", {
+        defaultBranch: "main",
+        allowedBranches: [],
+        allowForkBuilds: false,
+        enableGithubStatusSync: false
+      });
+    });
+  });
 });

@@ -68,6 +68,15 @@ export default function ActivityTimeline({
   onQuickRebuild
 }) {
   const [tab, setTab] = useState("activity");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+
+  const filteredActivity =
+    categoryFilter === "all"
+      ? activity
+      : activity.filter((item) => {
+          if (item.category) return item.category === categoryFilter;
+          return categoryFilter === "builds" ? item.kind === "build" : item.kind !== "build";
+        });
 
   if (loading) {
     return (
@@ -119,17 +128,40 @@ export default function ActivityTimeline({
       </div>
 
       <div className="divide-y divide-neutral-100 max-h-[680px] overflow-y-auto">
+        {tab === "activity" && activity.length > 0 && (
+          <div className="px-4 py-2 bg-neutral-50/40 flex items-center gap-1.5" role="group" aria-label="Activity categories">
+            {[
+              { value: "all", label: "All Events" },
+              { value: "builds", label: "Builds" },
+              { value: "collaboration", label: "Collaboration" }
+            ].map((cat) => (
+              <button
+                key={cat.value}
+                type="button"
+                onClick={() => setCategoryFilter(cat.value)}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                  categoryFilter === cat.value
+                    ? "bg-neutral-900 text-white"
+                    : "text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {tab === "activity" ? (
-          activity.length === 0 ? (
+          filteredActivity.length === 0 ? (
             <div className="p-8 text-center">
               <Activity className="w-5 h-5 text-neutral-300 mx-auto mb-2" />
               <p className="text-sm font-medium text-neutral-700">No activity recorded yet</p>
               <p className="text-xs text-neutral-500 mt-1">
-                Repository connections, redeploys, and build completions appear here in real time.
+                Repository connections, team collaboration, and build completions appear here in real time.
               </p>
             </div>
           ) : (
-            activity.map((item) => {
+            filteredActivity.map((item) => {
               const isFailure = item.status === "FAILURE" || item.status === "DENIED";
               return (
                 <div key={item.id} className="px-4 py-3.5 hover:bg-neutral-50/80 transition-colors">

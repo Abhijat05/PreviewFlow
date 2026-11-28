@@ -44,6 +44,12 @@ export default function ProjectGitHubSection({
   );
   const [customBranchInput, setCustomBranchInput] = useState("");
   const [allowForkBuilds, setAllowForkBuilds] = useState(Boolean(project?.allowForkBuilds));
+  const [enableGithubStatusSync, setEnableGithubStatusSync] = useState(
+    project?.enableGithubStatusSync !== false
+  );
+  const [enableGithubPrComments, setEnableGithubPrComments] = useState(
+    project?.enableGithubPrComments !== false
+  );
 
   const [githubBranches, setGithubBranches] = useState([]);
   const [githubSynced, setGithubSynced] = useState(true);
@@ -66,7 +72,16 @@ export default function ProjectGitHubSection({
     setSelectedBranches(allowed);
     setBranchMode(allowed.length > 0 ? "selected" : "all");
     setAllowForkBuilds(Boolean(project?.allowForkBuilds));
-  }, [project?.id, project?.defaultBranch, projectBranchesKey, project?.allowForkBuilds]);
+    setEnableGithubStatusSync(project?.enableGithubStatusSync !== false);
+    setEnableGithubPrComments(project?.enableGithubPrComments !== false);
+  }, [
+    project?.id,
+    project?.defaultBranch,
+    projectBranchesKey,
+    project?.allowForkBuilds,
+    project?.enableGithubStatusSync,
+    project?.enableGithubPrComments
+  ]);
 
   const loadBranches = useCallback(async () => {
     const seq = ++branchRequestSeqRef.current;
@@ -157,11 +172,21 @@ export default function ProjectGitHubSection({
 
     setSaving(true);
     try {
-      const res = await api.patch(`/api/projects/${project.id}`, {
+      const initialStatusSync = project?.enableGithubStatusSync !== false;
+      const initialPrComments = project?.enableGithubPrComments !== false;
+      const payload = {
         defaultBranch: cleanDefault,
         allowedBranches: branchMode === "all" ? [] : selectedBranches,
         allowForkBuilds
-      });
+      };
+      if (enableGithubStatusSync !== initialStatusSync) {
+        payload.enableGithubStatusSync = enableGithubStatusSync;
+      }
+      if (enableGithubPrComments !== initialPrComments) {
+        payload.enableGithubPrComments = enableGithubPrComments;
+      }
+
+      const res = await api.patch(`/api/projects/${project.id}`, payload);
       if (res.data?.project) {
         onUpdated?.(res.data.project);
       }
@@ -459,6 +484,46 @@ export default function ProjectGitHubSection({
                     Security warning: External fork pull requests execute untrusted code inside
                     build containers. Keep disabled unless you review fork diffs before previewing.
                   </span>
+                </span>
+              </div>
+            </label>
+          </div>
+
+          {/* GitHub PR Deployment Status & Sticky Comments */}
+          <div className="p-4 rounded-lg border border-neutral-200 bg-neutral-50/40 space-y-3">
+            <p className="text-xs font-semibold text-neutral-900">
+              GitHub PR Status Integration
+            </p>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enableGithubStatusSync}
+                onChange={(e) => setEnableGithubStatusSync(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+              />
+              <div>
+                <span className="text-xs font-medium text-neutral-900 block">
+                  Sync GitHub PR deployment statuses &amp; checks
+                </span>
+                <span className="text-xs text-neutral-500">
+                  Report pending, live preview URL, and failure states to GitHub Commit Status and Deployments API.
+                </span>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enableGithubPrComments}
+                onChange={(e) => setEnableGithubPrComments(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+              />
+              <div>
+                <span className="text-xs font-medium text-neutral-900 block">
+                  Post auto-updated PR preview comment
+                </span>
+                <span className="text-xs text-neutral-500">
+                  Maintain a single sticky comment per pull request with live preview link and build summary.
                 </span>
               </div>
             </label>
