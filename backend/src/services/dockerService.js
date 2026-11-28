@@ -832,7 +832,8 @@ export async function buildPreview({
   managedByOrchestrator = false,
   envConfig = null,
   commandRunner = runCommand,
-  networkEnsurer = ensureIsolatedNetwork
+  networkEnsurer = ensureIsolatedNetwork,
+  onStageChange = null
 }) {
   if (abortSignal?.aborted) {
     throw createAbortError("Build aborted before Docker execution");
@@ -954,6 +955,7 @@ export async function buildPreview({
     redactedBuildArgs.push("-t", imageName, "-f", dockerfile, repoPath);
 
     push(`\n> docker ${redactedBuildArgs.join(" ")}\n`);
+    onStageChange?.("building");
     await commandRunner("docker", buildArgs, push, {
       abortSignal,
       timeoutMs: buildTimeoutMs,
@@ -995,6 +997,7 @@ export async function buildPreview({
       });
 
       push(`\n> docker ${runArgs.join(" ")}\n`);
+      onStageChange?.("starting");
       await commandRunner("docker", runArgs, push, {
         abortSignal,
         timeoutMs: runTimeoutMs
@@ -1006,6 +1009,7 @@ export async function buildPreview({
 
     // 3. Container HTTP Readiness Probe
     if (!skipHealthCheck && healthChecker) {
+      onStageChange?.("healthcheck");
       push(`\n[Health Check] Probing http://127.0.0.1:${assignedPort}${healthPath} ...\n`);
       const probeResult = await healthChecker({
         port: assignedPort,

@@ -185,6 +185,19 @@ function validateAndBuildProjectPatch(body = {}) {
     data.allowForkBuilds = Boolean(body.allowForkBuilds);
   }
 
+  if (Object.prototype.hasOwnProperty.call(body, "defaultPreviewTtlHours")) {
+    const rawTtl = body.defaultPreviewTtlHours;
+    if (rawTtl === null || rawTtl === "") {
+      data.defaultPreviewTtlHours = null;
+    } else {
+      const parsedTtl = Number(rawTtl);
+      if (!Number.isInteger(parsedTtl) || parsedTtl < 1 || parsedTtl > 720) {
+        return { error: "invalid_preview_ttl" };
+      }
+      data.defaultPreviewTtlHours = parsedTtl;
+    }
+  }
+
   return { error: null, data };
 }
 

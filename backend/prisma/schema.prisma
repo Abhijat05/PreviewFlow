@@ -59,11 +59,12 @@ model Project {
   repoName          String
   name              String?
   framework         String?
-  defaultBranch     String            @default("main")
-  allowedBranches   String[]          @default([])
-  isArchived        Boolean           @default(false)
-  archivedAt        DateTime?
-  webhookSecret     String
+  defaultBranch          String            @default("main")
+  allowedBranches        String[]          @default([])
+  isArchived             Boolean           @default(false)
+  archivedAt             DateTime?
+  defaultPreviewTtlHours Int?
+  webhookSecret          String
   accessToken       String?
   webhookId         String?
   allowForkBuilds   Boolean           @default(false)
@@ -105,6 +106,7 @@ model Preview {
   buildNumber      Int             @default(1)
   buildStartedAt   DateTime?
   buildCompletedAt DateTime?
+  expiresAt        DateTime?
   metrics          PreviewMetric[]
 
   activeBuildId     String?
@@ -118,6 +120,7 @@ model Preview {
   @@unique([projectId, prNumber])
   @@index([status])
   @@index([port])
+  @@index([expiresAt])
 }
 
 model Build {

@@ -12,6 +12,7 @@ import { logger, runWithContext } from "../utils/logger.js";
 import { recordAuditEvent } from "./auditService.js";
 import { recordBuildMetric } from "./metricsService.js";
 import { defaultAlertManager } from "./alertService.js";
+import { computeExpirationDate } from "../utils/validation.js";
 
 /**
  * In-process registry of running build AbortControllers keyed by buildId.
@@ -171,6 +172,8 @@ export async function triggerBuild({
     throw new Error("prNumber is required to trigger build");
   }
 
+  const defaultExpiresAt = computeExpirationDate(project.defaultPreviewTtlHours);
+
   // Upsert preview row cleanly; keep active deployment fields intact until new build passes
   const preview = await client.preview.upsert({
     where: { projectId_prNumber: { projectId: project.id, prNumber } },
@@ -183,7 +186,8 @@ export async function triggerBuild({
       projectId: project.id,
       prNumber,
       status: "building",
-      buildStartedAt: new Date()
+      buildStartedAt: new Date(),
+      ...(defaultExpiresAt ? { expiresAt: defaultExpiresAt } : {})
     }
   });
 
@@ -227,7 +231,8 @@ export async function triggerBuild({
     buildId: build.id,
     buildNumber: build.buildNumber,
     commitSha: resolvedSha,
-    status: "building"
+    status: "building",
+    stage: "queued"
   });
 
   return { preview, build };
@@ -373,7 +378,8 @@ export async function executeBuildJob(
           buildId: job.id,
           buildNumber: job.buildNumber,
           commitSha: job.commitSha,
-          status: "building"
+          status: "building",
+          stage: "cloning"
         });
 
         // Stage 1: Clone repository pinned to exact commitSha
@@ -402,7 +408,19 @@ export async function executeBuildJob(
           commitSha: job.commitSha,
           abortSignal: controller.signal,
           managedByOrchestrator: true,
-          envConfig
+          envConfig,
+          onStageChange: (stage) => {
+            emitPreviewStatus(previewContext.id, project.userId, {
+              previewId: previewContext.id,
+              projectId: project.id,
+              prNumber: previewContext.prNumber,
+              buildId: job.id,
+              buildNumber: job.buildNumber,
+              commitSha: job.commitSha,
+              status: "building",
+              stage
+            });
+          }
         });
 
         const buildResult =
@@ -508,6 +526,7 @@ export async function executeBuildJob(
           buildNumber: job.buildNumber,
           commitSha: job.commitSha,
           status: "live",
+          stage: "live",
           url: buildResult.url,
           containerName: builtContainerName
         });
@@ -631,6 +650,7 @@ export async function executeBuildJob(
             buildId: job.id,
             buildNumber: job.buildNumber,
             status: "error",
+            stage: "failed",
             error: err?.message || "Build failed"
           });
         }

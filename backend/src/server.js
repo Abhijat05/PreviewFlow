@@ -43,9 +43,11 @@ import {
 } from "./utils/networkConfig.js";
 import { startStatsWorker } from "./services/statsWorker.js";
 import previewMetricsRoutes from "./routes/previewMetrics.js";
+import previewsRoutes from "./routes/previews.js";
 import devSim from "./routes/devSimulate.js"; // Development simulation routes
 import { startPeriodicDiskCleanup } from "./services/repoService.js";
 import { startPeriodicDockerCleanup } from "./services/dockerService.js";
+import { startPeriodicPreviewExpiration } from "./services/previewExpirationService.js";
 import { createWorkerLoop } from "./services/buildWorker.js";
 import { executeBuildJob } from "./services/buildOrchestrator.js";
 import { runStartupReconciliation } from "./services/reconciliationService.js";
@@ -227,6 +229,7 @@ app.use("/api", logsRoute);
 app.use("/api", auditLogsRoutes);
 app.use("/api/user", userRoute);
 app.use("/api/previews", previewMetricsRoutes);
+app.use("/api/previews", previewsRoutes);
 app.use("/api/account", accountTier);
 
 app.use("/webhooks/github", webhookRateLimiter);
@@ -254,6 +257,7 @@ let buildWorkerInstance = null;
 let statsWorkerTimer = null;
 let diskCleanupTimer = null;
 let dockerCleanupTimer = null;
+let previewExpirationTimer = null;
 let isShuttingDown = false;
 
 export function getBuildWorkerInstance() {
@@ -286,6 +290,10 @@ export async function shutdownServer({ disconnectDb = true, force = false } = {}
     clearInterval(dockerCleanupTimer);
     dockerCleanupTimer = null;
   }
+  if (previewExpirationTimer) {
+    clearInterval(previewExpirationTimer);
+    previewExpirationTimer = null;
+  }
 
   if (server.listening) {
     await new Promise((resolve) => {
@@ -316,6 +324,7 @@ if (!isTest) {
 
   if (shouldRunWorker) {
     dockerCleanupTimer = startPeriodicDockerCleanup();
+    previewExpirationTimer = startPeriodicPreviewExpiration();
     buildWorkerInstance = createWorkerLoop({
       pollIntervalMs: Number(process.env.BUILD_POLL_INTERVAL_MS) || 2000,
       leaseDurationSeconds: Number(process.env.BUILD_LEASE_SECONDS) || 60,

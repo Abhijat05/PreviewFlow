@@ -208,3 +208,47 @@ export async function unregisterProjectWebhook({ project, accessToken }) {
     return false;
   }
 }
+
+/**
+ * Compares two commits on GitHub and returns summarized ahead/behind counts and changed files.
+ */
+export async function compareRepoCommits({ repoOwner, repoName, baseSha, headSha, accessToken }) {
+  const repoBase = buildRepoApiPath(repoOwner, repoName);
+  requireAccessToken(accessToken);
+
+  if (typeof baseSha !== "string" || !baseSha.trim() || typeof headSha !== "string" || !headSha.trim()) {
+    const err = new Error("Both baseSha and headSha are required");
+    err.code = "INVALID_COMPARE_SHAS";
+    throw err;
+  }
+
+  const compareUrl = `${repoBase}/compare/${encodeURIComponent(baseSha.trim())}...${encodeURIComponent(headSha.trim())}`;
+  const res = await githubApiClient.get(compareUrl, {
+    headers: buildGithubHeaders(accessToken),
+    timeout: GITHUB_TIMEOUT_MS
+  });
+
+  const data = res?.data || {};
+  const rawFiles = Array.isArray(data.files) ? data.files : [];
+
+  return {
+    githubCompared: true,
+    status: data.status || null,
+    aheadBy: Number(data.ahead_by) || 0,
+    behindBy: Number(data.behind_by) || 0,
+    totalCommits:
+      typeof data.total_commits === "number"
+        ? data.total_commits
+        : Array.isArray(data.commits)
+          ? data.commits.length
+          : 0,
+    htmlUrl: data.html_url || null,
+    files: rawFiles.slice(0, 100).map((f) => ({
+      filename: f.filename,
+      status: f.status || "modified",
+      additions: Number(f.additions) || 0,
+      deletions: Number(f.deletions) || 0,
+      changes: Number(f.changes) || 0
+    }))
+  };
+}

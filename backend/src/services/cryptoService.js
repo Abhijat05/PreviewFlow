@@ -195,6 +195,8 @@ export function serializeProjectSafe(project) {
     allowedBranches: Array.isArray(project.allowedBranches) ? project.allowedBranches : [],
     isArchived: Boolean(project.isArchived),
     archivedAt: project.archivedAt || null,
+    defaultPreviewTtlHours:
+      typeof project.defaultPreviewTtlHours === "number" ? project.defaultPreviewTtlHours : null,
     hasWebhook: Boolean(project.webhookId),
     allowForkBuilds: Boolean(project.allowForkBuilds)
   };

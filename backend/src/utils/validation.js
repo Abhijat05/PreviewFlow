@@ -28,6 +28,19 @@ export function isValidRepoCoordinates(repoOwner, repoName) {
   return isValidGitHubOwner(repoOwner) && isValidGitHubRepo(repoName);
 }
 
+export const MAX_PREVIEW_TTL_HOURS = 720;
+
+export function computeExpirationDate(ttlHours, now = new Date()) {
+  if (ttlHours === null || ttlHours === undefined || ttlHours === "") {
+    return null;
+  }
+  const hours = Number(ttlHours);
+  if (!Number.isInteger(hours) || hours < 1 || hours > MAX_PREVIEW_TTL_HOURS) {
+    return null;
+  }
+  return new Date(now.getTime() + hours * 3600_000);
+}
+
 export const ALLOWED_FRAMEWORK_PRESETS = new Set([
   "nextjs",
   "vite",
