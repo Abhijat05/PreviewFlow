@@ -5,20 +5,13 @@ import axios from "axios";
 import { prisma } from "../db.js";
 import { requireSubscription, assertRepoQuota } from "../middleware/subscription.js";
 import { encryptSecret, serializeProjectSafe } from "../services/cryptoService.js";
-import { isValidRepoCoordinates } from "../utils/validation.js";
+import { isValidRepoCoordinates, normalizeFrameworkPreset } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 import { recordHttpAudit } from "../services/auditService.js";
 
 const router = express.Router();
 
 const WEBHOOK_TIERS = ["PRO", "ENTERPRISE"];
-const ALLOWED_FRAMEWORKS = new Set(["nextjs", "vite", "node-backend", "static", "dockerfile"]);
-
-function normalizeFramework(raw) {
-  if (typeof raw !== "string") return null;
-  const clean = raw.trim().toLowerCase();
-  return ALLOWED_FRAMEWORKS.has(clean) ? clean : null;
-}
 
 async function defaultRepoAccessVerifier({ repoOwner, repoName, accessToken }) {
   try {
@@ -61,7 +54,7 @@ export async function handleConnectRepo(req, res) {
 
     const cleanOwner = repoOwner.trim();
     const cleanRepo = repoName.trim();
-    const cleanFramework = normalizeFramework(framework);
+    const cleanFramework = normalizeFrameworkPreset(framework);
 
     if (!cleanOwner || !cleanRepo) {
       return res.status(400).json({ error: "missing_repo_details" });

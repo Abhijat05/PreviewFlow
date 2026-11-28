@@ -189,6 +189,12 @@ export function serializeProjectSafe(project) {
   const { webhookSecret: _ws, accessToken: _at, ...safeFields } = project;
   return {
     ...safeFields,
+    name: project.name || null,
+    framework: project.framework || null,
+    defaultBranch: project.defaultBranch || "main",
+    allowedBranches: Array.isArray(project.allowedBranches) ? project.allowedBranches : [],
+    isArchived: Boolean(project.isArchived),
+    archivedAt: project.archivedAt || null,
     hasWebhook: Boolean(project.webhookId),
     allowForkBuilds: Boolean(project.allowForkBuilds)
   };

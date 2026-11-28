@@ -57,16 +57,39 @@ model Project {
   user              User              @relation("UserProjects", fields: [userId], references: [id], onDelete: Cascade)
   repoOwner         String
   repoName          String
+  name              String?
   framework         String?
+  defaultBranch     String            @default("main")
+  allowedBranches   String[]          @default([])
+  isArchived        Boolean           @default(false)
+  archivedAt        DateTime?
   webhookSecret     String
   accessToken       String?
   webhookId         String?
   allowForkBuilds   Boolean           @default(false)
   previews          Preview[]         @relation("ProjectPreviews")
   webhookDeliveries WebhookDelivery[] @relation("ProjectWebhookDeliveries")
+  envVars           ProjectEnvVar[]   @relation("ProjectEnvVars")
 
   @@index([userId])
+  @@index([userId, isArchived])
   @@index([repoOwner, repoName])
+}
+
+model ProjectEnvVar {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        Project  @relation("ProjectEnvVars", fields: [projectId], references: [id], onDelete: Cascade)
+  key            String
+  encryptedValue String
+  last4          String   @default("")
+  isSecret       Boolean  @default(true)
+  exposeAtBuild  Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([projectId, key])
+  @@index([projectId])
 }
 
 model Preview {
