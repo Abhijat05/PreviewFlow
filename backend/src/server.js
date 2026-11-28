@@ -29,6 +29,7 @@ import createWebhook from "./routes/createWebhook.js";
 import githubWebhook from "./routes/githubWebhook.js";
 import previewActions from "./routes/previewActions.js";
 import projectDashboard from "./routes/projectDashboard.js";
+import projectsRoutes from "./routes/projects.js";
 import logsRoute from "./routes/logs.js";
 import userRoute from "./routes/user.js";
 import accountTier from "./routes/accountTier.js";
@@ -214,12 +215,14 @@ app.post("/auth/exchange", authRateLimiter, async (req, res) => {
 });
 
 app.use("/api/preview/:id/rebuild", rebuildRateLimiter);
+app.use("/api/projects/:id/builds/:buildId/redeploy", rebuildRateLimiter);
 app.use("/api", apiRateLimiter);
 app.use("/api", githubRepos);
 app.use("/api", connectRepo);
 app.use("/api", createWebhook);
 app.use("/api", previewActions);
 app.use("/api", projectDashboard);
+app.use("/api/projects", projectsRoutes);
 app.use("/api", logsRoute);
 app.use("/api", auditLogsRoutes);
 app.use("/api/user", userRoute);

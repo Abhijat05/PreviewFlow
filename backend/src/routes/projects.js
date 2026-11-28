@@ -2,24 +2,1082 @@
 import express from "express";
 import { prisma } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
-import { serializeProjectSafe } from "../services/cryptoService.js";
+import { assertRepoQuota } from "../middleware/subscription.js";
+import { getTierLimits } from "../middleware/tierLimits.js";
+import {
+  serializeProjectSafe,
+  encryptSecret,
+  decryptSecret
+} from "../services/cryptoService.js";
+import {
+  computeValueLast4,
+  serializeEnvVarSafe
+} from "../services/projectEnvService.js";
+import {
+  fetchRepoBranches,
+  registerProjectWebhook,
+  unregisterProjectWebhook
+} from "../services/githubRepoService.js";
+import { enforceBuildQuota } from "../services/quotaService.js";
+import { triggerBuild, closeOrDeletePreview } from "../services/buildOrchestrator.js";
+import { recordHttpAudit } from "../services/auditService.js";
+import {
+  validateEnvVarKey,
+  normalizeFrameworkPreset,
+  normalizeProjectDisplayName,
+  isValidBranchName,
+  normalizeAllowedBranches
+} from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
+const MAX_ENV_VALUE_BYTES = 16384;
 
-// Get all projects + previews for logged-in user (secrets masked)
-router.get("/", requireAuth, async (req, res) => {
+let projectBuildTrigger = triggerBuild;
+let projectPreviewCloser = closeOrDeletePreview;
+
+/**
+ * Overrides the build trigger implementation (used by isolated route tests).
+ */
+export function setProjectBuildTrigger(fn) {
+  projectBuildTrigger = typeof fn === "function" ? fn : triggerBuild;
+}
+
+/**
+ * Restores the default build orchestrator trigger.
+ */
+export function resetProjectBuildTrigger() {
+  projectBuildTrigger = triggerBuild;
+}
+
+/**
+ * Overrides the preview teardown implementation (used by isolated route tests).
+ */
+export function setProjectPreviewCloser(fn) {
+  projectPreviewCloser = typeof fn === "function" ? fn : closeOrDeletePreview;
+}
+
+/**
+ * Restores the default preview teardown handler.
+ */
+export function resetProjectPreviewCloser() {
+  projectPreviewCloser = closeOrDeletePreview;
+}
+
+function toSafeProject(project) {
+  if (!project || typeof project !== "object") return project;
+  const { envVars: _envVars, ...rest } = project;
+  return serializeProjectSafe(rest);
+}
+
+/**
+ * Loads a project by `:id` and enforces tenant ownership, sending 400/403/404 and returning null on failure.
+ */
+async function loadAuthorizedProject(req, res, include = undefined) {
+  const projectId = req.params?.id;
+  if (!projectId || typeof projectId !== "string") {
+    res.status(400).json({ error: "missing_project_id" });
+    return null;
+  }
+
+  const query = { where: { id: projectId } };
+  if (include) {
+    query.include = include;
+  }
+
+  const project = await prisma.project.findUnique(query);
+  if (!project) {
+    res.status(404).json({ error: "project_not_found" });
+    return null;
+  }
+
+  if (project.userId !== req.auth?.userId) {
+    res.status(403).json({ error: "forbidden" });
+    return null;
+  }
+
+  return project;
+}
+
+/**
+ * Loads an environment variable by `:envId` and enforces parent project scoping (404 otherwise).
+ */
+async function loadAuthorizedEnvVar(req, res, project) {
+  const envId = req.params?.envId;
+  if (!envId || typeof envId !== "string") {
+    res.status(400).json({ error: "missing_env_id" });
+    return null;
+  }
+
+  const envRow = await prisma.projectEnvVar.findUnique({ where: { id: envId } });
+  if (!envRow || envRow.projectId !== project.id) {
+    res.status(404).json({ error: "env_var_not_found" });
+    return null;
+  }
+
+  return envRow;
+}
+
+function resolveGithubToken(project, req) {
+  if (project?.accessToken) {
+    try {
+      const decrypted = decryptSecret(project.accessToken);
+      if (decrypted) return decrypted;
+    } catch {
+      // Fall back cleanly to authenticated user token if project token decryption fails
+    }
+  }
+  return req.auth?.accessToken || null;
+}
+
+async function closeActiveProjectPreviews(project, reason, userId) {
+  const activePreviews = (project.previews || []).filter(
+    (p) => String(p.status || "").toLowerCase() !== "deleted"
+  );
+
+  let closedCount = 0;
+  for (const preview of activePreviews) {
+    await projectPreviewCloser({
+      previewId: preview.id,
+      project,
+      prNumber: preview.prNumber,
+      reason,
+      userId
+    });
+    closedCount++;
+  }
+
+  return closedCount;
+}
+
+function validateAndBuildProjectPatch(body = {}) {
+  const data = {};
+
+  if (Object.prototype.hasOwnProperty.call(body, "name")) {
+    data.name = normalizeProjectDisplayName(body.name);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "framework")) {
+    const rawFw = body.framework;
+    if (rawFw === null || (typeof rawFw === "string" && !rawFw.trim())) {
+      data.framework = null;
+    } else {
+      const normalizedFw = normalizeFrameworkPreset(rawFw);
+      if (!normalizedFw) {
+        return { error: "invalid_framework" };
+      }
+      data.framework = normalizedFw;
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "defaultBranch")) {
+    if (!isValidBranchName(body.defaultBranch)) {
+      return { error: "invalid_branch_name" };
+    }
+    data.defaultBranch = body.defaultBranch.trim();
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "allowedBranches")) {
+    data.allowedBranches = normalizeAllowedBranches(body.allowedBranches);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "allowForkBuilds")) {
+    data.allowForkBuilds = Boolean(body.allowForkBuilds);
+  }
+
+  return { error: null, data };
+}
+
+function formatProjectBuild(build) {
+  const startMs = build.startedAt ? new Date(build.startedAt).getTime() : null;
+  const endMs = build.completedAt
+    ? new Date(build.completedAt).getTime()
+    : build.failedAt
+      ? new Date(build.failedAt).getTime()
+      : build.cancelledAt
+        ? new Date(build.cancelledAt).getTime()
+        : null;
+  const durationSec =
+    startMs !== null && endMs !== null && endMs >= startMs
+      ? Math.round(((endMs - startMs) / 1000) * 10) / 10
+      : null;
+
+  return {
+    id: build.id,
+    previewId: build.previewId,
+    buildNumber: build.buildNumber,
+    commitSha: build.commitSha,
+    commitMessage: build.commitMessage || null,
+    branch: build.branch,
+    source: build.source,
+    status: build.status,
+    attempt: build.attempt ?? 1,
+    maxAttempts: build.maxAttempts ?? 3,
+    queuedAt: build.queuedAt ?? null,
+    startedAt: build.startedAt || null,
+    completedAt: build.completedAt || null,
+    failedAt: build.failedAt || null,
+    cancelledAt: build.cancelledAt || null,
+    durationSec,
+    errorMessage: build.errorMessage || null,
+    exitCode: build.exitCode ?? null,
+    prNumber: build.preview?.prNumber ?? null,
+    previewUrl: build.preview?.url || null,
+    previewStatus: build.preview?.status || null
+  };
+}
+
+function matchesBuildSearch(build, q) {
+  if (!q) return true;
+  const normalizedQ = q.startsWith("#") ? q.slice(1) : q;
+  if (String(build.commitSha || "").toLowerCase().includes(q)) return true;
+  if (String(build.commitMessage || "").toLowerCase().includes(q)) return true;
+  if (String(build.branch || "").toLowerCase().includes(q)) return true;
+  if (String(build.errorMessage || "").toLowerCase().includes(q)) return true;
+  if (normalizedQ && String(build.buildNumber ?? "").includes(normalizedQ)) return true;
+  if (normalizedQ && build.prNumber !== null && build.prNumber !== undefined) {
+    if (String(build.prNumber).includes(normalizedQ)) return true;
+  }
+  return false;
+}
+
+function filterProjectBuilds(builds, query = {}) {
+  const q = typeof query.q === "string" ? query.q.trim().toLowerCase() : "";
+  const status = typeof query.status === "string" ? query.status.trim().toUpperCase() : "";
+  const branch = typeof query.branch === "string" ? query.branch.trim() : "";
+  const hasPrFilter = query.prNumber !== undefined && query.prNumber !== "";
+  const prNumber = hasPrFilter ? Number.parseInt(query.prNumber, 10) : null;
+
+  return builds.filter((build) => {
+    if (q && !matchesBuildSearch(build, q)) return false;
+    if (status && status !== "ALL" && String(build.status || "").toUpperCase() !== status) {
+      return false;
+    }
+    if (branch && branch !== "ALL" && build.branch !== branch) return false;
+    if (hasPrFilter && (!Number.isInteger(prNumber) || build.prNumber !== prNumber)) return false;
+    return true;
+  });
+}
+
+function computeProjectBuildStats(builds) {
+  let completed = 0;
+  let failed = 0;
+  let running = 0;
+  let cancelled = 0;
+  let superseded = 0;
+
+  for (const build of builds) {
+    const status = String(build.status || "").toUpperCase();
+    if (status === "COMPLETED") completed++;
+    else if (status === "FAILED") failed++;
+    else if (status === "RUNNING" || status === "QUEUED" || status === "RETRYING") running++;
+    else if (status === "CANCELLED") cancelled++;
+    else if (status === "SUPERSEDED") superseded++;
+  }
+
+  const finished = completed + failed;
+  return {
+    total: builds.length,
+    completed,
+    failed,
+    running,
+    cancelled,
+    superseded,
+    successRate: finished > 0 ? Math.round((completed / finished) * 100) : null
+  };
+}
+
+function parseBuildPagination(query = {}) {
+  const parsedLimit = Number.parseInt(query.limit, 10);
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 25;
+  const parsedOffset = Number.parseInt(query.offset, 10);
+  const offset = Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+  return { limit, offset };
+}
+
+/**
+ * GET /api/projects (fallback when mounted standalone)
+ */
+export async function handleListProjects(req, res) {
   try {
     const projects = await prisma.project.findMany({
       where: { userId: req.auth.userId },
-      include: { previews: true }
+      include: { previews: { orderBy: { prNumber: "desc" } } }
     });
 
-    res.json((projects || []).map(serializeProjectSafe));
+    return res.json((projects || []).map(toSafeProject));
   } catch (err) {
     logger.error("Failed to load projects", { err });
-    res.status(500).json({ error: "Failed to load projects" });
+    return res.status(500).json({ error: "Failed to load projects" });
   }
-});
+}
+
+/**
+ * GET /api/projects/:id
+ */
+export async function handleGetProject(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, {
+      previews: { orderBy: { prNumber: "desc" } }
+    });
+    if (!project) return;
+
+    const envVarCount =
+      typeof prisma.projectEnvVar?.count === "function"
+        ? await prisma.projectEnvVar.count({ where: { projectId: project.id } })
+        : 0;
+
+    return res.json({
+      project: toSafeProject(project),
+      previews: project.previews || [],
+      envVarCount
+    });
+  } catch (err) {
+    logger.error("Failed to load project details", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_load_project" });
+  }
+}
+
+/**
+ * PATCH /api/projects/:id
+ */
+export async function handlePatchProject(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const { error, data } = validateAndBuildProjectPatch(req.body || {});
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
+    const updatedFields = Object.keys(data);
+    const updated =
+      updatedFields.length > 0
+        ? await prisma.project.update({ where: { id: project.id }, data })
+        : project;
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_UPDATED",
+      resourceType: "Project",
+      resourceId: project.id,
+      status: "SUCCESS",
+      metadata: { updatedFields }
+    });
+
+    return res.json({ project: toSafeProject(updated) });
+  } catch (err) {
+    logger.error("Failed to update project settings", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_update_project" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/archive
+ */
+export async function handleArchiveProject(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { previews: true });
+    if (!project) return;
+
+    const closedPreviewsCount = await closeActiveProjectPreviews(
+      project,
+      "Project archived",
+      req.auth.userId
+    );
+
+    const updated = await prisma.project.update({
+      where: { id: project.id },
+      data: {
+        isArchived: true,
+        archivedAt: new Date()
+      }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_ARCHIVED",
+      resourceType: "Project",
+      resourceId: project.id,
+      status: "SUCCESS",
+      metadata: { closedPreviewsCount }
+    });
+
+    return res.json({
+      project: toSafeProject(updated),
+      closedPreviewsCount
+    });
+  } catch (err) {
+    logger.error("Failed to archive project", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_archive_project" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/unarchive
+ */
+export async function handleUnarchiveProject(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    if (!project.isArchived) {
+      return res.json({ project: toSafeProject(project) });
+    }
+
+    try {
+      await assertRepoQuota(req.auth.user);
+    } catch (quotaErr) {
+      if (quotaErr?.code === "REPO_QUOTA_EXCEEDED") {
+        await recordHttpAudit(req, {
+          actorUserId: req.auth.userId,
+          action: "PROJECT_UNARCHIVE_DENIED",
+          resourceType: "Project",
+          resourceId: project.id,
+          status: "DENIED",
+          metadata: { code: quotaErr.code }
+        });
+        return res.status(429).json({
+          error: quotaErr.message,
+          code: quotaErr.code
+        });
+      }
+      throw quotaErr;
+    }
+
+    const updated = await prisma.project.update({
+      where: { id: project.id },
+      data: {
+        isArchived: false,
+        archivedAt: null
+      }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_UNARCHIVED",
+      resourceType: "Project",
+      resourceId: project.id,
+      status: "SUCCESS"
+    });
+
+    return res.json({ project: toSafeProject(updated) });
+  } catch (err) {
+    logger.error("Failed to unarchive project", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_unarchive_project" });
+  }
+}
+
+/**
+ * DELETE /api/projects/:id
+ */
+export async function handleDeleteProject(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { previews: true });
+    if (!project) return;
+
+    const confirmRepo =
+      typeof req.body?.confirmRepo === "string" ? req.body.confirmRepo.trim() : "";
+    const fullRepoName = `${project.repoOwner}/${project.repoName}`;
+    if (!confirmRepo || (confirmRepo !== project.repoName && confirmRepo !== fullRepoName)) {
+      return res.status(400).json({ error: "confirmation_mismatch" });
+    }
+
+    const closedPreviewsCount = await closeActiveProjectPreviews(
+      project,
+      "Project deleted",
+      req.auth.userId
+    );
+
+    const ghToken = resolveGithubToken(project, req);
+    if (project.webhookId && ghToken) {
+      await unregisterProjectWebhook({ project, accessToken: ghToken }).catch(() => false);
+    }
+
+    await prisma.project.delete({ where: { id: project.id } });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_DELETED",
+      resourceType: "Project",
+      resourceId: project.id,
+      status: "SUCCESS",
+      metadata: {
+        repoOwner: project.repoOwner,
+        repoName: project.repoName,
+        closedPreviewsCount
+      }
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    logger.error("Failed to delete project", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_delete_project" });
+  }
+}
+
+/**
+ * GET /api/projects/:id/env
+ */
+export async function handleListProjectEnv(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const rows =
+      (await prisma.projectEnvVar.findMany({
+        where: { projectId: project.id },
+        orderBy: { key: "asc" }
+      })) || [];
+
+    const orderedRows = rows.slice().sort((a, b) => {
+      const ka = String(a?.key || "");
+      const kb = String(b?.key || "");
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+
+    return res.json({ envVars: orderedRows.map(serializeEnvVarSafe) });
+  } catch (err) {
+    logger.error("Failed to list project env vars", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_list_env_vars" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/env
+ */
+export async function handleUpsertProjectEnv(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const keyCheck = validateEnvVarKey(req.body?.key);
+    if (!keyCheck.valid) {
+      return res.status(400).json({ error: "invalid_env_key", message: keyCheck.error });
+    }
+
+    const rawValue = req.body?.value;
+    if (typeof rawValue !== "string" || rawValue.length === 0) {
+      return res.status(400).json({
+        error: "invalid_env_value",
+        message: "Environment variable value must be a non-empty string."
+      });
+    }
+
+    if (Buffer.byteLength(rawValue, "utf8") > MAX_ENV_VALUE_BYTES) {
+      return res.status(400).json({
+        error: "env_value_too_large",
+        message: "Environment variable value must not exceed 16384 bytes."
+      });
+    }
+
+    const isSecret = req.body?.isSecret === undefined ? true : Boolean(req.body.isSecret);
+    const exposeAtBuild =
+      req.body?.exposeAtBuild === undefined ? false : Boolean(req.body.exposeAtBuild);
+
+    const payload = {
+      encryptedValue: encryptSecret(rawValue),
+      last4: computeValueLast4(rawValue),
+      isSecret,
+      exposeAtBuild
+    };
+
+    const existing = await prisma.projectEnvVar.findFirst({
+      where: { projectId: project.id, key: keyCheck.key }
+    });
+
+    const saved = existing
+      ? await prisma.projectEnvVar.update({
+          where: { id: existing.id },
+          data: payload
+        })
+      : await prisma.projectEnvVar.create({
+          data: {
+            projectId: project.id,
+            key: keyCheck.key,
+            ...payload
+          }
+        });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_ENV_UPSERTED",
+      resourceType: "ProjectEnvVar",
+      resourceId: saved.id,
+      status: "SUCCESS",
+      metadata: {
+        projectId: project.id,
+        key: keyCheck.key,
+        created: !existing,
+        isSecret,
+        exposeAtBuild
+      }
+    });
+
+    return res.status(existing ? 200 : 201).json({
+      envVar: serializeEnvVarSafe(saved),
+      created: !existing
+    });
+  } catch (err) {
+    logger.error("Failed to upsert project env var", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_save_env_var" });
+  }
+}
+
+/**
+ * PATCH /api/projects/:id/env/:envId
+ */
+export async function handleUpdateProjectEnv(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const envRow = await loadAuthorizedEnvVar(req, res, project);
+    if (!envRow) return;
+
+    const body = req.body || {};
+    const data = {};
+
+    if (typeof body.value === "string" && body.value.length > 0) {
+      if (Buffer.byteLength(body.value, "utf8") > MAX_ENV_VALUE_BYTES) {
+        return res.status(400).json({
+          error: "env_value_too_large",
+          message: "Environment variable value must not exceed 16384 bytes."
+        });
+      }
+      data.encryptedValue = encryptSecret(body.value);
+      data.last4 = computeValueLast4(body.value);
+    } else if (body.value !== undefined && body.value !== null && typeof body.value !== "string") {
+      return res.status(400).json({
+        error: "invalid_env_value",
+        message: "Environment variable value must be a string."
+      });
+    }
+
+    if (body.isSecret !== undefined) {
+      data.isSecret = Boolean(body.isSecret);
+    }
+    if (body.exposeAtBuild !== undefined) {
+      data.exposeAtBuild = Boolean(body.exposeAtBuild);
+    }
+
+    const updated =
+      Object.keys(data).length > 0
+        ? await prisma.projectEnvVar.update({ where: { id: envRow.id }, data })
+        : envRow;
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_ENV_UPDATED",
+      resourceType: "ProjectEnvVar",
+      resourceId: envRow.id,
+      status: "SUCCESS",
+      metadata: {
+        projectId: project.id,
+        key: envRow.key,
+        valueUpdated: Boolean(data.encryptedValue),
+        isSecret: updated.isSecret,
+        exposeAtBuild: updated.exposeAtBuild
+      }
+    });
+
+    return res.json({ envVar: serializeEnvVarSafe(updated) });
+  } catch (err) {
+    logger.error("Failed to update project env var", {
+      projectId: req.params?.id,
+      envId: req.params?.envId,
+      err
+    });
+    return res.status(500).json({ error: "failed_to_update_env_var" });
+  }
+}
+
+/**
+ * DELETE /api/projects/:id/env/:envId
+ */
+export async function handleDeleteProjectEnv(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const envRow = await loadAuthorizedEnvVar(req, res, project);
+    if (!envRow) return;
+
+    await prisma.projectEnvVar.delete({ where: { id: envRow.id } });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_ENV_DELETED",
+      resourceType: "ProjectEnvVar",
+      resourceId: envRow.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, key: envRow.key }
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    logger.error("Failed to delete project env var", {
+      projectId: req.params?.id,
+      envId: req.params?.envId,
+      err
+    });
+    return res.status(500).json({ error: "failed_to_delete_env_var" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/env/:envId/reveal
+ */
+export async function handleRevealProjectEnv(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const envRow = await loadAuthorizedEnvVar(req, res, project);
+    if (!envRow) return;
+
+    const value = decryptSecret(envRow.encryptedValue);
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_ENV_REVEALED",
+      resourceType: "ProjectEnvVar",
+      resourceId: envRow.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, key: envRow.key }
+    });
+
+    return res.json({
+      id: envRow.id,
+      key: envRow.key,
+      value
+    });
+  } catch (err) {
+    logger.error("Failed to reveal project env var", {
+      projectId: req.params?.id,
+      envId: req.params?.envId,
+      err
+    });
+    return res.status(500).json({ error: "failed_to_reveal_env_var" });
+  }
+}
+
+/**
+ * GET /api/projects/:id/github/branches
+ */
+export async function handleGetGithubBranches(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const fallbackDefault = project.defaultBranch || "main";
+    const ghToken = resolveGithubToken(project, req);
+    if (!ghToken) {
+      return res.json({
+        defaultBranch: fallbackDefault,
+        branches: [],
+        githubSynced: false,
+        warning: "GitHub access token unavailable; configure branches manually or sign in again."
+      });
+    }
+
+    try {
+      const ghResult = await fetchRepoBranches({
+        repoOwner: project.repoOwner,
+        repoName: project.repoName,
+        accessToken: ghToken
+      });
+
+      return res.json({
+        defaultBranch: ghResult?.defaultBranch || fallbackDefault,
+        branches: Array.isArray(ghResult?.branches) ? ghResult.branches : [],
+        githubSynced: true
+      });
+    } catch (ghErr) {
+      logger.warn("Failed to sync branches from GitHub", {
+        projectId: project.id,
+        status: ghErr?.response?.status || null,
+        err: ghErr
+      });
+      return res.json({
+        defaultBranch: fallbackDefault,
+        branches: [],
+        githubSynced: false,
+        warning:
+          ghErr?.response?.data?.message || ghErr?.message || "Failed to fetch branches from GitHub"
+      });
+    }
+  } catch (err) {
+    logger.error("Failed to resolve project branches", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_fetch_branches" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/webhook/sync
+ */
+export async function handleSyncProjectWebhook(req, res) {
+  let projectId = req.params?.id || null;
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+    projectId = project.id;
+
+    const limits = getTierLimits(req.auth.tier);
+    if (!limits.allowWebhooks) {
+      return res.status(403).json({
+        error: "webhook_not_allowed",
+        message: "GitHub webhooks are only available on PRO and ENTERPRISE plans."
+      });
+    }
+
+    const ghToken = resolveGithubToken(project, req);
+    if (!ghToken) {
+      return res.status(400).json({
+        error: "missing_github_token",
+        message: "No GitHub access token available to register webhook."
+      });
+    }
+
+    const baseUrl = process.env.PUBLIC_WEBHOOK_URL || process.env.APP_BASE_URL;
+    if (!baseUrl) {
+      return res.status(500).json({
+        error: "missing_webhook_base_url",
+        message: "Server configuration missing PUBLIC_WEBHOOK_URL"
+      });
+    }
+
+    const { webhookId } = await registerProjectWebhook({
+      project,
+      accessToken: ghToken,
+      baseUrl,
+      client: prisma
+    });
+
+    const refreshed =
+      (await prisma.project.findUnique({ where: { id: project.id } })) || project;
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "WEBHOOK_CREATED",
+      resourceType: "Project",
+      resourceId: project.id,
+      status: "SUCCESS",
+      metadata: { webhookId }
+    });
+
+    return res.json({
+      ok: true,
+      webhookId,
+      project: toSafeProject({
+        ...refreshed,
+        webhookId: webhookId ?? refreshed.webhookId
+      })
+    });
+  } catch (err) {
+    logger.error("Project webhook sync failed", {
+      projectId,
+      status: err?.response?.status || null,
+      err
+    });
+    await recordHttpAudit(req, {
+      actorUserId: req.auth?.userId || null,
+      action: "WEBHOOK_CREATE_FAILED",
+      resourceType: "Project",
+      resourceId: projectId,
+      status: "FAILURE",
+      metadata: { reason: err?.response?.data?.message || err?.message || "unknown" }
+    });
+    return res.status(500).json({ error: "webhook_creation_failed" });
+  }
+}
+
+/**
+ * DELETE /api/projects/:id/webhook
+ */
+export async function handleDeleteProjectWebhook(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const ghToken = resolveGithubToken(project, req);
+    if (project.webhookId && ghToken) {
+      await unregisterProjectWebhook({ project, accessToken: ghToken }).catch(() => false);
+    }
+
+    const updated = await prisma.project.update({
+      where: { id: project.id },
+      data: { webhookId: null }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "WEBHOOK_DELETED",
+      resourceType: "Project",
+      resourceId: project.id,
+      status: "SUCCESS",
+      metadata: { previousWebhookId: project.webhookId || null }
+    });
+
+    return res.json({
+      ok: true,
+      project: toSafeProject(updated)
+    });
+  } catch (err) {
+    logger.error("Failed to delete project webhook", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_delete_webhook" });
+  }
+}
+
+/**
+ * GET /api/projects/:id/builds
+ */
+export async function handleGetProjectBuilds(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const rawBuilds =
+      (await prisma.build.findMany({
+        where: { preview: { projectId: project.id } },
+        include: {
+          preview: {
+            select: { id: true, prNumber: true, url: true, status: true }
+          }
+        },
+        orderBy: { queuedAt: "desc" }
+      })) || [];
+
+    const formatted = rawBuilds.map(formatProjectBuild);
+    const branches = Array.from(new Set(formatted.map((b) => b.branch).filter(Boolean))).sort();
+    const stats = computeProjectBuildStats(formatted);
+    const filtered = filterProjectBuilds(formatted, req.query || {});
+    const { limit, offset } = parseBuildPagination(req.query || {});
+    const paged = filtered.slice(offset, offset + limit);
+
+    return res.json({
+      project: toSafeProject(project),
+      builds: paged,
+      total: filtered.length,
+      branches,
+      stats
+    });
+  } catch (err) {
+    logger.error("Failed to fetch project build history", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_load_project_builds" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/builds/:buildId/redeploy
+ */
+export async function handleRedeployProjectBuild(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    if (project.isArchived) {
+      return res.status(409).json({
+        error: "project_archived",
+        message: "Unarchive this project before redeploying a commit."
+      });
+    }
+
+    const buildId = req.params?.buildId;
+    if (!buildId || typeof buildId !== "string") {
+      return res.status(400).json({ error: "missing_build_id" });
+    }
+
+    const build = await prisma.build.findUnique({
+      where: { id: buildId },
+      include: { preview: true }
+    });
+
+    if (!build || !build.preview || build.preview.projectId !== project.id) {
+      return res.status(404).json({ error: "build_not_found" });
+    }
+
+    const quotaCheck = await enforceBuildQuota({
+      userId: req.auth.userId,
+      tier: req.auth.tier,
+      previewId: build.previewId,
+      isNewPreview: build.preview.status === "deleted"
+    });
+
+    if (!quotaCheck.allowed) {
+      await recordHttpAudit(req, {
+        actorUserId: req.auth.userId,
+        action: "BUILD_REDEPLOY_QUOTA_EXCEEDED",
+        resourceType: "Build",
+        resourceId: build.id,
+        status: "DENIED",
+        metadata: { code: quotaCheck.code, projectId: project.id }
+      });
+      return res.status(429).json({
+        error: quotaCheck.code || "build_limit_reached",
+        message: quotaCheck.message
+      });
+    }
+
+    const shortSha = String(build.commitSha || "").slice(0, 7);
+    const { build: newBuild } = await projectBuildTrigger({
+      project,
+      prNumber: build.preview.prNumber,
+      commitSha: build.commitSha,
+      branch: build.branch,
+      source: "MANUAL_REBUILD",
+      commitMessage: `Redeploy ${shortSha}`
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "BUILD_COMMIT_REDEPLOYED",
+      resourceType: "Build",
+      resourceId: newBuild.id,
+      status: "SUCCESS",
+      metadata: {
+        projectId: project.id,
+        previewId: build.previewId,
+        sourceBuildId: build.id,
+        buildNumber: newBuild.buildNumber,
+        commitSha: build.commitSha,
+        branch: build.branch
+      }
+    });
+
+    return res.status(202).json({
+      ok: true,
+      previewId: build.previewId,
+      buildId: newBuild.id,
+      buildNumber: newBuild.buildNumber,
+      commitSha: build.commitSha
+    });
+  } catch (err) {
+    logger.error("Failed to redeploy build commit", {
+      projectId: req.params?.id,
+      buildId: req.params?.buildId,
+      err
+    });
+    return res.status(500).json({ error: "failed_to_redeploy_build" });
+  }
+}
+
+router.get("/", requireAuth, handleListProjects);
+router.get("/:id", requireAuth, handleGetProject);
+router.patch("/:id", requireAuth, handlePatchProject);
+router.post("/:id/archive", requireAuth, handleArchiveProject);
+router.post("/:id/unarchive", requireAuth, handleUnarchiveProject);
+router.delete("/:id", requireAuth, handleDeleteProject);
+router.get("/:id/env", requireAuth, handleListProjectEnv);
+router.post("/:id/env", requireAuth, handleUpsertProjectEnv);
+router.patch("/:id/env/:envId", requireAuth, handleUpdateProjectEnv);
+router.delete("/:id/env/:envId", requireAuth, handleDeleteProjectEnv);
+router.post("/:id/env/:envId/reveal", requireAuth, handleRevealProjectEnv);
+router.get("/:id/github/branches", requireAuth, handleGetGithubBranches);
+router.post("/:id/webhook/sync", requireAuth, handleSyncProjectWebhook);
+router.delete("/:id/webhook", requireAuth, handleDeleteProjectWebhook);
+router.get("/:id/builds", requireAuth, handleGetProjectBuilds);
+router.post("/:id/builds/:buildId/redeploy", requireAuth, handleRedeployProjectBuild);
 
 export default router;
