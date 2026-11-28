@@ -6,6 +6,7 @@ import os from "os";
 import path from "path";
 import { prisma } from "../../src/db.js";
 import { mockPrisma } from "../helpers/prismaMock.js";
+import { encryptSecret } from "../../src/services/cryptoService.js";
 import {
   triggerBuild,
   executeBuildJob,
@@ -537,5 +538,74 @@ describe("buildOrchestrator Unit & Lifecycle Tests", () => {
     });
 
     assert.ok(removedImages.includes("del:previewflow/acme-web-app:pr-120-b2-new"));
+  });
+
+  test("executeBuildJob loads ProjectEnvVar config and passes envConfig to builder", async () => {
+    const origFindMany = prisma.projectEnvVar?.findMany;
+    if (prisma.projectEnvVar) {
+      prisma.projectEnvVar.findMany = async ({ where }) => {
+        assert.equal(where.projectId, project.id);
+        return [
+          {
+            key: "DATABASE_SECRET",
+            encryptedValue: encryptSecret("pg_secret_9876"),
+            isSecret: true,
+            exposeAtBuild: false
+          },
+          {
+            key: "VITE_APP_TITLE",
+            encryptedValue: encryptSecret("PreviewEnvApp"),
+            isSecret: false,
+            exposeAtBuild: true
+          }
+        ];
+      };
+    }
+
+    const { build } = await triggerBuild({
+      project,
+      prNumber: 121,
+      commitSha: "sha_env_1",
+      branch: "feat/env",
+      source: "WEBHOOK_OPEN"
+    });
+    const runningJob = await prisma.build.update({
+      where: { id: build.id },
+      data: { status: "RUNNING", workerId: "w-env" }
+    });
+
+    const tempRepo = fs.mkdtempSync(path.join(os.tmpdir(), "orch-env-"));
+    tempDirsToClean.push(tempRepo);
+    let receivedEnvConfig = null;
+
+    try {
+      await executeBuildJob(runningJob, {
+        cloner: async () => tempRepo,
+        builder: async ({ envConfig }) => {
+          receivedEnvConfig = envConfig;
+          return {
+            url: "http://localhost:5125",
+            containerName: "preview-env-121",
+            port: 5125,
+            imageName: "previewflow/acme-web-app:pr-121-b1"
+          };
+        }
+      });
+
+      assert.deepEqual(receivedEnvConfig, {
+        runtimeEnv: {
+          DATABASE_SECRET: "pg_secret_9876",
+          VITE_APP_TITLE: "PreviewEnvApp"
+        },
+        buildArgs: {
+          VITE_APP_TITLE: "PreviewEnvApp"
+        },
+        secretValues: ["pg_secret_9876"]
+      });
+    } finally {
+      if (prisma.projectEnvVar && origFindMany) {
+        prisma.projectEnvVar.findMany = origFindMany;
+      }
+    }
   });
 });

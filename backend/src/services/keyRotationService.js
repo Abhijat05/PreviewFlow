@@ -21,9 +21,31 @@ function assertStrongKey(key, label) {
 }
 
 /**
- * Re-encrypts User.accessToken, Project.accessToken, and Project.webhookSecret
- * from `oldKey` (or configured fallbacks / legacy plaintext) to `newKey`.
- * Supports dry-run auditing and executes atomically per batch without logging secrets.
+ * Attempts to re-encrypt a single secret field, recording metrics or decryption errors on `report`.
+ */
+function tryRotateField(value, { oldKey, newKey, report, model, id, field }) {
+  if (!value) return null;
+
+  try {
+    const res = reencryptSecret(value, { fromKey: oldKey, toKey: newKey });
+    if (res.rotated) {
+      report.fieldsRotated++;
+      return res.value;
+    }
+    if (res.alreadyCurrent) {
+      report.skippedAlreadyCurrent++;
+    }
+  } catch (err) {
+    report.errors.push({ model, id, field, reason: err.message });
+  }
+
+  return null;
+}
+
+/**
+ * Re-encrypts User.accessToken, Project.accessToken, Project.webhookSecret,
+ * and ProjectEnvVar.encryptedValue from `oldKey` (or configured fallbacks / legacy plaintext)
+ * to `newKey`. Supports dry-run auditing and executes atomically without logging secrets.
  */
 export async function rotateDatabaseSecrets({
   oldKey = null,
@@ -45,6 +67,8 @@ export async function rotateDatabaseSecrets({
     usersRotated: 0,
     projectsScanned: 0,
     projectsRotated: 0,
+    envVarsScanned: 0,
+    envVarsRotated: 0,
     fieldsRotated: 0,
     skippedAlreadyCurrent: 0,
     errors: []
@@ -55,19 +79,17 @@ export async function rotateDatabaseSecrets({
 
   for (const user of users) {
     report.usersScanned++;
-    if (!user.accessToken) continue;
-
-    try {
-      const res = reencryptSecret(user.accessToken, { fromKey: oldKey, toKey: newKey });
-      if (res.rotated) {
-        report.usersRotated++;
-        report.fieldsRotated++;
-        userUpdates.push({ id: user.id, data: { accessToken: res.value } });
-      } else if (res.alreadyCurrent) {
-        report.skippedAlreadyCurrent++;
-      }
-    } catch (err) {
-      report.errors.push({ model: "User", id: user.id, field: "accessToken", reason: err.message });
+    const rotatedToken = tryRotateField(user.accessToken, {
+      oldKey,
+      newKey,
+      report,
+      model: "User",
+      id: user.id,
+      field: "accessToken"
+    });
+    if (rotatedToken !== null) {
+      report.usersRotated++;
+      userUpdates.push({ id: user.id, data: { accessToken: rotatedToken } });
     }
   }
 
@@ -78,37 +100,55 @@ export async function rotateDatabaseSecrets({
     report.projectsScanned++;
     const patch = {};
 
-    if (project.webhookSecret) {
-      try {
-        const res = reencryptSecret(project.webhookSecret, { fromKey: oldKey, toKey: newKey });
-        if (res.rotated) {
-          patch.webhookSecret = res.value;
-          report.fieldsRotated++;
-        } else if (res.alreadyCurrent) {
-          report.skippedAlreadyCurrent++;
-        }
-      } catch (err) {
-        report.errors.push({ model: "Project", id: project.id, field: "webhookSecret", reason: err.message });
-      }
+    const rotatedWebhook = tryRotateField(project.webhookSecret, {
+      oldKey,
+      newKey,
+      report,
+      model: "Project",
+      id: project.id,
+      field: "webhookSecret"
+    });
+    if (rotatedWebhook !== null) {
+      patch.webhookSecret = rotatedWebhook;
     }
 
-    if (project.accessToken) {
-      try {
-        const res = reencryptSecret(project.accessToken, { fromKey: oldKey, toKey: newKey });
-        if (res.rotated) {
-          patch.accessToken = res.value;
-          report.fieldsRotated++;
-        } else if (res.alreadyCurrent) {
-          report.skippedAlreadyCurrent++;
-        }
-      } catch (err) {
-        report.errors.push({ model: "Project", id: project.id, field: "accessToken", reason: err.message });
-      }
+    const rotatedAccess = tryRotateField(project.accessToken, {
+      oldKey,
+      newKey,
+      report,
+      model: "Project",
+      id: project.id,
+      field: "accessToken"
+    });
+    if (rotatedAccess !== null) {
+      patch.accessToken = rotatedAccess;
     }
 
     if (Object.keys(patch).length > 0) {
       report.projectsRotated++;
       projectUpdates.push({ id: project.id, data: patch });
+    }
+  }
+
+  const envVars =
+    typeof client?.projectEnvVar?.findMany === "function"
+      ? (await client.projectEnvVar.findMany({})) || []
+      : [];
+  const envVarUpdates = [];
+
+  for (const ev of envVars) {
+    report.envVarsScanned++;
+    const rotatedValue = tryRotateField(ev.encryptedValue, {
+      oldKey,
+      newKey,
+      report,
+      model: "ProjectEnvVar",
+      id: ev.id,
+      field: "encryptedValue"
+    });
+    if (rotatedValue !== null) {
+      report.envVarsRotated++;
+      envVarUpdates.push({ id: ev.id, data: { encryptedValue: rotatedValue } });
     }
   }
 
@@ -122,13 +162,16 @@ export async function rotateDatabaseSecrets({
     throw err;
   }
 
-  if (!dryRun && (userUpdates.length > 0 || projectUpdates.length > 0)) {
+  if (!dryRun && (userUpdates.length > 0 || projectUpdates.length > 0 || envVarUpdates.length > 0)) {
     await runInTx(client, async (tx) => {
       for (const u of userUpdates) {
         await tx.user.update({ where: { id: u.id }, data: u.data });
       }
       for (const p of projectUpdates) {
         await tx.project.update({ where: { id: p.id }, data: p.data });
+      }
+      for (const ev of envVarUpdates) {
+        await tx.projectEnvVar.update({ where: { id: ev.id }, data: ev.data });
       }
     });
   }
@@ -143,6 +186,7 @@ export async function rotateDatabaseSecrets({
         metadata: {
           usersRotated: report.usersRotated,
           projectsRotated: report.projectsRotated,
+          envVarsRotated: report.envVarsRotated,
           fieldsRotated: report.fieldsRotated,
           skippedAlreadyCurrent: report.skippedAlreadyCurrent
         }

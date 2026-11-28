@@ -1,6 +1,9 @@
 // backend/tests/unit/dockerService.test.js
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import net from "net";
 import http from "http";
 import {
@@ -9,6 +12,7 @@ import {
   resolveContainerResourceLimits,
   buildContainerLabels,
   buildRunArgs,
+  buildPreview,
   removeContainer,
   removeImage,
   isValidImageReference,
@@ -23,6 +27,7 @@ import {
   runCommand
 } from "../../src/services/dockerService.js";
 import { prisma } from "../../src/db.js";
+import { withMockPrisma } from "../helpers/prismaMock.js";
 
 describe("4.2 Docker Service Unit Tests", () => {
   let originalPreviewFindFirst;
@@ -269,6 +274,210 @@ describe("4.2 Docker Service Unit Tests", () => {
     assert.ok(args.includes("--cap-add"));
     assert.ok(args.includes("NET_BIND_SERVICE"));
     assert.ok(args.includes("127.0.0.1:5055:80"));
+  });
+
+  test("buildRunArgs injects --env-file when envFilePath is provided and never passes -e flags", () => {
+    const withEnv = buildRunArgs({
+      containerName: "preview-env-test",
+      assignedPort: 5056,
+      containerPort: 3000,
+      imageName: "previewflow/acme-app:pr-1-b1",
+      tier: "FREE",
+      labels: [],
+      envFilePath: "/tmp/pf-env-xyz/.env"
+    });
+
+    const envFlagIdx = withEnv.indexOf("--env-file");
+    assert.ok(envFlagIdx !== -1, "Expected --env-file flag in docker run args");
+    assert.equal(withEnv[envFlagIdx + 1], "/tmp/pf-env-xyz/.env");
+    assert.ok(envFlagIdx < withEnv.indexOf("previewflow/acme-app:pr-1-b1"));
+    assert.equal(withEnv.includes("-e"), false);
+    assert.equal(withEnv.includes("--env"), false);
+
+    const withoutEnv = buildRunArgs({
+      containerName: "preview-noenv-test",
+      assignedPort: 5057,
+      containerPort: 3000,
+      imageName: "previewflow/acme-app:pr-2-b1",
+      tier: "FREE",
+      labels: []
+    });
+    assert.equal(withoutEnv.includes("--env-file"), false);
+  });
+
+  test("buildPreview injects redacted --build-arg, ephemeral --env-file outside repoPath, scrubs logs, and cleans up", async () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pf-docker-unit-repo-"));
+    fs.writeFileSync(path.join(repoDir, "index.html"), "<html><body>ok</body></html>");
+
+    const captured = { buildArgs: null, runArgs: null, envContent: null, envFilePath: null, envDirPath: null };
+    let allocatedPort = null;
+
+    await withMockPrisma(
+      {
+        preview: {
+          findUnique: async () => ({
+            id: "prev_env_1",
+            projectId: "proj_env_1",
+            prNumber: 7,
+            buildNumber: 1,
+            status: "building",
+            port: null
+          })
+        }
+      },
+      async () => {
+        try {
+          const result = await buildPreview({
+            project: {
+              id: "proj_env_1",
+              repoOwner: "acme",
+              repoName: "app",
+              user: { tier: "FREE" }
+            },
+            previewId: "prev_env_1",
+            repoPath: repoDir,
+            prNumber: 7,
+            buildNumber: 1,
+            skipHealthCheck: true,
+            managedByOrchestrator: true,
+            networkEnsurer: async () => null,
+            envConfig: {
+              runtimeEnv: {
+                SECRET_API_KEY: "sk_live_super_secret_987",
+                PUBLIC_FLAG: "enabled"
+              },
+              buildArgs: {
+                VITE_PUBLIC: "https://preview.local",
+                BUILD_TOKEN: "tok_build_secret_1234"
+              },
+              secretValues: ["sk_live_super_secret_987", "tok_build_secret_1234"]
+            },
+            commandRunner: async (_bin, args, onData) => {
+              if (args[0] === "build") {
+                captured.buildArgs = args;
+                onData("Step 1: using tok_build_secret_1234\n");
+              } else if (args[0] === "run") {
+                captured.runArgs = args;
+                const idx = args.indexOf("--env-file");
+                captured.envFilePath = idx !== -1 ? args[idx + 1] : null;
+                if (captured.envFilePath) {
+                  captured.envDirPath = path.dirname(captured.envFilePath);
+                  assert.ok(fs.existsSync(captured.envFilePath), "Temp env file must exist during docker run");
+                  assert.equal(captured.envFilePath.startsWith(repoDir), false);
+                  if (process.platform !== "win32") {
+                    assert.equal(fs.statSync(captured.envFilePath).mode & 0o777, 0o600);
+                  }
+                  captured.envContent = fs.readFileSync(captured.envFilePath, "utf8");
+                }
+                onData("Started container with sk_live_super_secret_987\n");
+              }
+            }
+          });
+
+          allocatedPort = result.port;
+
+          // Verify build args passed before -t
+          const tIdx = captured.buildArgs.indexOf("-t");
+          const argIdx = captured.buildArgs.indexOf("--build-arg");
+          assert.ok(argIdx !== -1 && argIdx < tIdx);
+          assert.ok(captured.buildArgs.includes("VITE_PUBLIC=https://preview.local"));
+          assert.ok(captured.buildArgs.includes("BUILD_TOKEN=tok_build_secret_1234"));
+
+          // Verify runtime uses --env-file and no -e flag
+          assert.ok(captured.envFilePath);
+          assert.equal(captured.runArgs.includes("-e"), false);
+          assert.match(captured.envContent, /SECRET_API_KEY=sk_live_super_secret_987/);
+          assert.match(captured.envContent, /PUBLIC_FLAG=enabled/);
+
+          // Verify temp env file and directory are cleaned up after docker run
+          assert.equal(fs.existsSync(captured.envFilePath), false);
+          assert.equal(fs.existsSync(captured.envDirPath), false);
+
+          // Verify logs redact build-arg values and scrub secretValues
+          assert.ok(result.logs.includes("--build-arg VITE_PUBLIC=***"));
+          assert.ok(result.logs.includes("--build-arg BUILD_TOKEN=***"));
+          assert.ok(result.logs.includes("[REDACTED]"));
+          assert.equal(result.logs.includes("tok_build_secret_1234"), false);
+          assert.equal(result.logs.includes("sk_live_super_secret_987"), false);
+        } finally {
+          if (allocatedPort) releasePortInMemory(allocatedPort);
+          fs.rmSync(repoDir, { recursive: true, force: true });
+        }
+      }
+    );
+  });
+
+  test("buildPreview cleans up temp env file and scrubs error message when docker run fails", async () => {
+    const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pf-docker-unit-fail-"));
+    fs.writeFileSync(path.join(repoDir, "index.html"), "<html><body>ok</body></html>");
+
+    let envFilePath = null;
+    let envDirPath = null;
+
+    await withMockPrisma(
+      {
+        preview: {
+          findUnique: async () => ({
+            id: "prev_env_fail",
+            projectId: "proj_env_fail",
+            prNumber: 8,
+            buildNumber: 1,
+            status: "building",
+            port: null
+          })
+        }
+      },
+      async () => {
+        try {
+          await assert.rejects(
+            () =>
+              buildPreview({
+                project: {
+                  id: "proj_env_fail",
+                  repoOwner: "acme",
+                  repoName: "app",
+                  user: { tier: "FREE" }
+                },
+                previewId: "prev_env_fail",
+                repoPath: repoDir,
+                prNumber: 8,
+                buildNumber: 1,
+                skipHealthCheck: true,
+                managedByOrchestrator: true,
+                networkEnsurer: async () => null,
+                envConfig: {
+                  runtimeEnv: { API_SECRET: "super_fail_secret_value" },
+                  buildArgs: { BUILD_SECRET: "build_fail_secret_value" },
+                  secretValues: ["super_fail_secret_value", "build_fail_secret_value"]
+                },
+                commandRunner: async (_bin, args) => {
+                  if (args[0] === "run") {
+                    const idx = args.indexOf("--env-file");
+                    envFilePath = idx !== -1 ? args[idx + 1] : null;
+                    envDirPath = envFilePath ? path.dirname(envFilePath) : null;
+                    throw new Error(
+                      "Command failed with super_fail_secret_value and --build-arg BUILD_SECRET=build_fail_secret_value"
+                    );
+                  }
+                }
+              }),
+            (err) => {
+              assert.equal(err.message.includes("super_fail_secret_value"), false);
+              assert.equal(err.message.includes("build_fail_secret_value"), false);
+              assert.equal(err.buildLogs.includes("super_fail_secret_value"), false);
+              assert.equal(err.buildLogs.includes("build_fail_secret_value"), false);
+              return true;
+            }
+          );
+
+          assert.ok(envFilePath);
+          assert.equal(fs.existsSync(envFilePath), false);
+          assert.equal(fs.existsSync(envDirPath), false);
+        } finally {
+          fs.rmSync(repoDir, { recursive: true, force: true });
+        }
+      }
+    );
   });
 
   test("waitForContainerReady resolves once HTTP endpoint starts responding", async () => {

@@ -8,6 +8,8 @@ import { resolveProjectConfig, assertNoUnsafeSymlinks } from "./detectProjectTyp
 import { getPortPoolForTier } from "../middleware/subscription.js";
 import { normalizeTier } from "../middleware/tierLimits.js";
 import { logger } from "../utils/logger.js";
+import { RESERVED_ENV_KEYS } from "../utils/validation.js";
+import { createTempEnvFile, scrubSecretsFromText } from "./projectEnvService.js";
 import {
   isPortFree,
   portReservedInDB,
@@ -562,7 +564,8 @@ export function buildRunArgs({
   imageName,
   tier,
   labels = [],
-  networkName = null
+  networkName = null,
+  envFilePath = null
 }) {
   const limits = resolveContainerResourceLimits(tier);
   const args = [
@@ -604,6 +607,9 @@ export function buildRunArgs({
 
   if (networkName) {
     args.push("--network", networkName);
+  }
+  if (envFilePath) {
+    args.push("--env-file", envFilePath);
   }
 
   args.push(...labels, "-p", `127.0.0.1:${assignedPort}:${containerPort}`, imageName);
@@ -822,16 +828,32 @@ export async function buildPreview({
   healthPath = "/",
   skipHealthCheck = false,
   healthChecker = waitForContainerReady,
-  managedByOrchestrator = false
+  managedByOrchestrator = false,
+  envConfig = null,
+  commandRunner = runCommand,
+  networkEnsurer = ensureIsolatedNetwork
 }) {
   if (abortSignal?.aborted) {
     throw createAbortError("Build aborted before Docker execution");
   }
 
+  const secretValues = Array.isArray(envConfig?.secretValues) ? envConfig.secretValues : [];
+  const buildArgEntries = Object.entries(envConfig?.buildArgs || {}).filter(
+    ([k]) => typeof k === "string" && k.trim() && !RESERVED_ENV_KEYS.has(k.trim().toUpperCase())
+  );
+
+  const sanitizeBuildLogText = (rawText) => {
+    let text = String(rawText || "");
+    for (const [k, v] of buildArgEntries) {
+      text = text.split(`--build-arg ${k.trim()}=${String(v ?? "")}`).join(`--build-arg ${k.trim()}=***`);
+    }
+    return secretValues.length > 0 ? scrubSecretsFromText(text, secretValues) : text;
+  };
+
   let logs = "";
   let logsTruncated = false;
   const push = (chunk) => {
-    const str = String(chunk || "");
+    const str = sanitizeBuildLogText(chunk);
     if (!logsTruncated) {
       if (logs.length + str.length > MAX_BUILD_LOG_BYTES) {
         const remaining = Math.max(0, MAX_BUILD_LOG_BYTES - logs.length);
@@ -920,9 +942,18 @@ export async function buildPreview({
     const containerPort = projectConfig.containerPort;
 
     // 1. Docker Image Build with timeout & cooperative abort
-    const buildArgs = ["build", "-t", imageName, "-f", dockerfile, repoPath];
-    push(`\n> docker ${buildArgs.join(" ")}\n`);
-    await runCommand("docker", buildArgs, push, {
+    const buildArgs = ["build"];
+    const redactedBuildArgs = ["build"];
+    for (const [k, v] of buildArgEntries) {
+      const cleanKey = k.trim();
+      buildArgs.push("--build-arg", `${cleanKey}=${String(v ?? "")}`);
+      redactedBuildArgs.push("--build-arg", `${cleanKey}=***`);
+    }
+    buildArgs.push("-t", imageName, "-f", dockerfile, repoPath);
+    redactedBuildArgs.push("-t", imageName, "-f", dockerfile, repoPath);
+
+    push(`\n> docker ${redactedBuildArgs.join(" ")}\n`);
+    await commandRunner("docker", buildArgs, push, {
       abortSignal,
       timeoutMs: buildTimeoutMs
     });
@@ -932,7 +963,7 @@ export async function buildPreview({
     }
 
     // 2. Hardened Container Run with isolated Docker network, tracing labels & tier resource limits
-    const isolatedNetwork = await ensureIsolatedNetwork();
+    const isolatedNetwork = await networkEnsurer();
     const labels = buildContainerLabels({
       previewId,
       buildId,
@@ -943,21 +974,32 @@ export async function buildPreview({
       port: assignedPort
     });
 
-    const runArgs = buildRunArgs({
-      containerName,
-      assignedPort,
-      containerPort,
-      imageName,
-      tier: userTier,
-      labels,
-      networkName: isolatedNetwork
-    });
+    const runtimeEnv = envConfig?.runtimeEnv || {};
+    let tempEnvHandle = null;
+    try {
+      if (Object.keys(runtimeEnv).length > 0) {
+        tempEnvHandle = createTempEnvFile(runtimeEnv);
+      }
 
-    push(`\n> docker ${runArgs.join(" ")}\n`);
-    await runCommand("docker", runArgs, push, {
-      abortSignal,
-      timeoutMs: runTimeoutMs
-    });
+      const runArgs = buildRunArgs({
+        containerName,
+        assignedPort,
+        containerPort,
+        imageName,
+        tier: userTier,
+        labels,
+        networkName: isolatedNetwork,
+        envFilePath: tempEnvHandle?.filePath || null
+      });
+
+      push(`\n> docker ${runArgs.join(" ")}\n`);
+      await commandRunner("docker", runArgs, push, {
+        abortSignal,
+        timeoutMs: runTimeoutMs
+      });
+    } finally {
+      tempEnvHandle?.cleanup();
+    }
     containerStarted = true;
 
     // 3. Container HTTP Readiness Probe
@@ -1033,8 +1075,12 @@ export async function buildPreview({
       }
     }
 
+    const safeErrMessage = sanitizeBuildLogText(err?.message || String(err));
     if (err && typeof err === "object") {
-      err.buildLogs = logs + "\n\nERROR:\n" + (err?.message || String(err));
+      if (typeof err.message === "string") {
+        err.message = safeErrMessage;
+      }
+      err.buildLogs = logs + "\n\nERROR:\n" + safeErrMessage;
     }
 
     if (!managedByOrchestrator) {
@@ -1043,7 +1089,7 @@ export async function buildPreview({
           where: { id: previewId },
           data: {
             status: "error",
-            buildLogs: logs + "\n\nERROR:\n" + (err?.message || String(err)),
+            buildLogs: logs + "\n\nERROR:\n" + safeErrMessage,
             buildCompletedAt: new Date(),
             port: null
           }
@@ -1053,7 +1099,7 @@ export async function buildPreview({
       }
 
       try {
-        getIO().to(previewId).emit("log-error", { message: err.message });
+        getIO().to(previewId).emit("log-error", { message: safeErrMessage });
       } catch {
         // ignore
       }

@@ -12,6 +12,7 @@ export function mockPrisma(overrides = {}) {
   const models = [
     "user",
     "project",
+    "projectEnvVar",
     "preview",
     "previewMetric",
     "build",

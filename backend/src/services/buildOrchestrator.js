@@ -7,6 +7,7 @@ import { buildPreview, removeContainer, removeImage, releasePortInMemory } from 
 import { releasePort, releasePreviewPorts } from "./portService.js";
 import { enqueueBuild, TERMINAL_BUILD_STATUSES } from "./buildQueueService.js";
 import { decryptSecret } from "./cryptoService.js";
+import { getProjectRuntimeEnvConfig } from "./projectEnvService.js";
 import { logger, runWithContext } from "../utils/logger.js";
 import { recordAuditEvent } from "./auditService.js";
 import { recordBuildMetric } from "./metricsService.js";
@@ -390,6 +391,7 @@ export async function executeBuildJob(
         await assertJobCanContinue(job.id, previewContext.id, controller.signal, client);
 
         // Stage 2: Build image, enforce resource limits, run container, and execute readiness probe
+        const envConfig = await getProjectRuntimeEnvConfig(project.id, { client });
         const rawResult = await builder({
           project,
           previewId: previewContext.id,
@@ -399,7 +401,8 @@ export async function executeBuildJob(
           buildId: job.id,
           commitSha: job.commitSha,
           abortSignal: controller.signal,
-          managedByOrchestrator: true
+          managedByOrchestrator: true,
+          envConfig
         });
 
         const buildResult =
