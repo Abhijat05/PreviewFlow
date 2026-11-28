@@ -936,9 +936,24 @@ export async function buildPreview({
     // Security audit: Reject any symlinks escaping cloned repository root before build
     assertNoUnsafeSymlinks(repoPath);
 
-    // Detect project framework & configuration dynamically
-    const projectConfig = resolveProjectConfig(repoPath);
-    push(`\n[Detector] Identified project type as: ${projectConfig.type} (Internal Port: ${projectConfig.containerPort})\n`);
+    // Detect project framework & build configuration dynamically (including monorepo & custom overrides)
+    const projectConfig = resolveProjectConfig(repoPath, {
+      framework: project?.buildPreset || project?.framework || null,
+      rootDirectory: project?.rootDirectory || null,
+      installCommand: project?.installCommand || null,
+      buildCommand: project?.buildCommand || null,
+      outputDirectory: project?.outputDirectory || null,
+      startCommand: project?.startCommand || null
+    });
+    const buildContextPath = projectConfig.buildContextPath || repoPath;
+    push(
+      `\n[Detector] Identified project type as: ${projectConfig.type} (Internal Port: ${projectConfig.containerPort}, Manager: ${projectConfig.packageManager || "npm"})\n`
+    );
+    if (projectConfig.rootDirectory || projectConfig.isEphemeralDockerfile) {
+      push(
+        `[BuildPlan] Root: ${projectConfig.rootDirectory || "."} | Install: ${projectConfig.installCommand || "none"} | Build: ${projectConfig.buildCommand || "none"} | Output: ${projectConfig.outputDirectory || "."}\n`
+      );
+    }
 
     const dockerfile = projectConfig.dockerfile;
     const containerPort = projectConfig.containerPort;
@@ -951,16 +966,26 @@ export async function buildPreview({
       buildArgs.push("--build-arg", `${cleanKey}=${String(v ?? "")}`);
       redactedBuildArgs.push("--build-arg", `${cleanKey}=***`);
     }
-    buildArgs.push("-t", imageName, "-f", dockerfile, repoPath);
-    redactedBuildArgs.push("-t", imageName, "-f", dockerfile, repoPath);
+    buildArgs.push("-t", imageName, "-f", dockerfile, buildContextPath);
+    redactedBuildArgs.push("-t", imageName, "-f", dockerfile, buildContextPath);
 
     push(`\n> docker ${redactedBuildArgs.join(" ")}\n`);
     onStageChange?.("building");
-    await commandRunner("docker", buildArgs, push, {
-      abortSignal,
-      timeoutMs: buildTimeoutMs,
-      displayArgs: redactedBuildArgs
-    });
+    try {
+      await commandRunner("docker", buildArgs, push, {
+        abortSignal,
+        timeoutMs: buildTimeoutMs,
+        displayArgs: redactedBuildArgs
+      });
+    } finally {
+      if (projectConfig.tempDir) {
+        try {
+          fs.rmSync(projectConfig.tempDir, { recursive: true, force: true });
+        } catch {
+          // ignore cleanup failure on ephemeral build directory
+        }
+      }
+    }
 
     if (abortSignal?.aborted) {
       throw createAbortError("Build aborted after image build");

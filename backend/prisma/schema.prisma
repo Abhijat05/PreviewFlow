@@ -40,6 +40,13 @@ enum WebhookStatus {
   DUPLICATE
 }
 
+enum AnnotationTag {
+  NOTE
+  VERIFIED
+  ISSUE
+  ROLLBACK
+}
+
 model User {
   id          String    @id @default(cuid())
   githubId    String    @unique
@@ -64,6 +71,12 @@ model Project {
   isArchived             Boolean           @default(false)
   archivedAt             DateTime?
   defaultPreviewTtlHours Int?
+  rootDirectory          String?
+  buildPreset            String?
+  installCommand         String?
+  buildCommand           String?
+  outputDirectory        String?
+  startCommand           String?
   webhookSecret          String
   accessToken       String?
   webhookId         String?
@@ -114,8 +127,9 @@ model Preview {
   latestBuildId     String?
   desiredCommitSha  String?
   deployedCommitSha String?
-  builds            Build[]          @relation("PreviewBuildHistory")
-  portAllocations   PortAllocation[] @relation("PreviewPortAllocations")
+  builds            Build[]                @relation("PreviewBuildHistory")
+  portAllocations   PortAllocation[]       @relation("PreviewPortAllocations")
+  annotations       DeploymentAnnotation[] @relation("PreviewAnnotations")
 
   @@unique([projectId, prNumber])
   @@index([status])
@@ -149,8 +163,9 @@ model Build {
   errorMessage   String?
   exitCode       Int?
 
-  activeForPreviews Preview[]       @relation("ActivePreviewBuild")
+  activeForPreviews Preview[]              @relation("ActivePreviewBuild")
   portAllocation    PortAllocation?
+  annotations       DeploymentAnnotation[] @relation("BuildAnnotations")
 
   @@unique([previewId, buildNumber])
   @@index([previewId, status])
@@ -226,4 +241,20 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([resourceType, resourceId])
   @@index([createdAt])
+}
+
+model DeploymentAnnotation {
+  id           String        @id @default(cuid())
+  previewId    String
+  preview      Preview       @relation("PreviewAnnotations", fields: [previewId], references: [id], onDelete: Cascade)
+  buildId      String?
+  build        Build?        @relation("BuildAnnotations", fields: [buildId], references: [id], onDelete: SetNull)
+  authorUserId String
+  authorName   String?
+  tag          AnnotationTag @default(NOTE)
+  body         String
+  createdAt    DateTime      @default(now())
+
+  @@index([previewId, createdAt])
+  @@index([buildId])
 }

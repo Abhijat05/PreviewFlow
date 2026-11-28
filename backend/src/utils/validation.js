@@ -41,13 +41,102 @@ export function computeExpirationDate(ttlHours, now = new Date()) {
   return new Date(now.getTime() + hours * 3600_000);
 }
 
-export const ALLOWED_FRAMEWORK_PRESETS = new Set([
-  "nextjs",
-  "vite",
-  "node-backend",
-  "static",
-  "dockerfile"
-]);
+export const BUILD_PRESETS = {
+  nextjs: {
+    id: "nextjs",
+    label: "Next.js",
+    runtime: "node",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: ".next",
+    defaultStartCommand: "npm start",
+    containerPort: 3000
+  },
+  vite: {
+    id: "vite",
+    label: "Vite",
+    runtime: "static",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: "dist",
+    defaultStartCommand: null,
+    containerPort: 80
+  },
+  "react-cra": {
+    id: "react-cra",
+    label: "Create React App",
+    runtime: "static",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: "build",
+    defaultStartCommand: null,
+    containerPort: 80
+  },
+  astro: {
+    id: "astro",
+    label: "Astro",
+    runtime: "static",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: "dist",
+    defaultStartCommand: null,
+    containerPort: 80
+  },
+  remix: {
+    id: "remix",
+    label: "Remix",
+    runtime: "node",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: "build",
+    defaultStartCommand: "npm start",
+    containerPort: 3000
+  },
+  nuxt: {
+    id: "nuxt",
+    label: "Nuxt",
+    runtime: "node",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: ".output",
+    defaultStartCommand: "node .output/server/index.mjs",
+    containerPort: 3000
+  },
+  sveltekit: {
+    id: "sveltekit",
+    label: "SvelteKit",
+    runtime: "node",
+    defaultBuildCommand: "npm run build",
+    defaultOutputDirectory: "build",
+    defaultStartCommand: "npm start",
+    containerPort: 3000
+  },
+  "node-backend": {
+    id: "node-backend",
+    label: "Node.js",
+    runtime: "node",
+    defaultBuildCommand: "npm run build || true",
+    defaultOutputDirectory: ".",
+    defaultStartCommand: "npm start",
+    containerPort: 3000
+  },
+  static: {
+    id: "static",
+    label: "Static HTML",
+    runtime: "static",
+    defaultBuildCommand: null,
+    defaultOutputDirectory: ".",
+    defaultStartCommand: null,
+    containerPort: 80
+  },
+  dockerfile: {
+    id: "dockerfile",
+    label: "Dockerfile",
+    runtime: "dockerfile",
+    defaultBuildCommand: null,
+    defaultOutputDirectory: ".",
+    defaultStartCommand: null,
+    containerPort: 80
+  }
+};
+
+export const ALLOWED_FRAMEWORK_PRESETS = new Set(Object.keys(BUILD_PRESETS));
+
+export const ALLOWED_ANNOTATION_TAGS = new Set(["NOTE", "VERIFIED", "ISSUE", "ROLLBACK"]);
 
 export const RESERVED_ENV_KEYS = new Set([
   "PATH",
@@ -133,4 +222,82 @@ export function normalizeAllowedBranches(raw) {
     if (clean.length >= 50) break;
   }
   return clean;
+}
+
+const MAX_REPO_RELATIVE_PATH = 180;
+const MAX_BUILD_COMMAND_LENGTH = 240;
+
+/**
+ * Normalizes and validates a relative POSIX subpath (for monorepo rootDirectory or outputDirectory).
+ * Rejects backslashes, null bytes, leading slashes, and `..` traversal segments.
+ */
+export function normalizeRepoRelativePath(raw, { allowDot = false } = {}) {
+  if (raw === null || raw === undefined) {
+    return { valid: true, value: null };
+  }
+  if (typeof raw !== "string") {
+    return { valid: false, error: "Path must be a string." };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: true, value: null };
+  }
+  if (trimmed.includes("\0") || trimmed.includes("\\")) {
+    return { valid: false, error: "Path cannot contain backslashes or null bytes." };
+  }
+  if (trimmed.startsWith("/")) {
+    return { valid: false, error: "Path must be relative to the repository root." };
+  }
+
+  let normalized = trimmed.replace(/\/+/g, "/").replace(/\/+$/, "");
+  while (normalized.startsWith("./")) {
+    normalized = normalized.slice(2);
+  }
+  normalized = normalized.replace(/\/+$/, "");
+
+  if (!normalized || normalized === ".") {
+    return { valid: true, value: allowDot ? "." : null };
+  }
+  if (normalized.length > MAX_REPO_RELATIVE_PATH) {
+    return { valid: false, error: `Path cannot exceed ${MAX_REPO_RELATIVE_PATH} characters.` };
+  }
+
+  const segments = normalized.split("/");
+  if (segments.some((seg) => !seg || seg === "." || seg === "..")) {
+    return { valid: false, error: "Path cannot contain directory traversal segments." };
+  }
+
+  return { valid: true, value: normalized };
+}
+
+/**
+ * Sanitizes a single-line shell build/install/start command and blocks control/newline injection.
+ */
+export function normalizeBuildCommand(raw) {
+  if (raw === null || raw === undefined) {
+    return { valid: true, value: null };
+  }
+  if (typeof raw !== "string") {
+    return { valid: false, error: "Command must be a string." };
+  }
+  if (/[\r\n\0\x01-\x08\x0B-\x1F\x7F]/.test(raw)) {
+    return { valid: false, error: "Command cannot contain newlines or control characters." };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: true, value: null };
+  }
+  if (trimmed.length > MAX_BUILD_COMMAND_LENGTH) {
+    return { valid: false, error: `Command cannot exceed ${MAX_BUILD_COMMAND_LENGTH} characters.` };
+  }
+  return { valid: true, value: trimmed };
+}
+
+/**
+ * Normalizes an annotation tag to NOTE | VERIFIED | ISSUE | ROLLBACK.
+ */
+export function normalizeAnnotationTag(raw) {
+  if (typeof raw !== "string") return "NOTE";
+  const upper = raw.trim().toUpperCase();
+  return ALLOWED_ANNOTATION_TAGS.has(upper) ? upper : "NOTE";
 }

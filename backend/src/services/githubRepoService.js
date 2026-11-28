@@ -252,3 +252,71 @@ export async function compareRepoCommits({ repoOwner, repoName, baseSha, headSha
     }))
   };
 }
+
+/**
+ * Inspects a GitHub repository tree to infer monorepo workspaces, package manager, and framework hints.
+ */
+export async function inspectRepoBuildHints({
+  repoOwner,
+  repoName,
+  branch = "main",
+  accessToken
+}) {
+  const repoBase = buildRepoApiPath(repoOwner, repoName);
+  requireAccessToken(accessToken);
+
+  const ref = typeof branch === "string" && branch.trim() ? branch.trim() : "main";
+  const treeUrl = `${repoBase}/git/trees/${encodeURIComponent(ref)}?recursive=1`;
+  const res = await githubApiClient.get(treeUrl, {
+    headers: buildGithubHeaders(accessToken),
+    timeout: GITHUB_TIMEOUT_MS
+  });
+
+  const treeEntries = Array.isArray(res?.data?.tree) ? res.data.tree : [];
+  const blobPaths = new Set(
+    treeEntries
+      .filter((entry) => entry && entry.type === "blob" && typeof entry.path === "string")
+      .map((entry) => entry.path)
+  );
+
+  let packageManager = "npm";
+  if (blobPaths.has("pnpm-lock.yaml")) packageManager = "pnpm";
+  else if (blobPaths.has("yarn.lock")) packageManager = "yarn";
+  else if (blobPaths.has("bun.lockb") || blobPaths.has("bun.lock")) packageManager = "bun";
+
+  const candidateSet = new Set();
+  for (const p of blobPaths) {
+    const match = p.match(/^((?:apps|packages|services|web)\/[^/]+)\/(package\.json|index\.html|Dockerfile)$/);
+    if (match?.[1]) {
+      candidateSet.add(match[1]);
+    }
+  }
+  const workspaceCandidates = Array.from(candidateSet).sort();
+  const isMonorepo = blobPaths.has("pnpm-workspace.yaml") || workspaceCandidates.length > 0;
+
+  let suggestedFramework = null;
+  if (blobPaths.has("Dockerfile")) suggestedFramework = "dockerfile";
+  else if (blobPaths.has("next.config.js") || blobPaths.has("next.config.mjs") || blobPaths.has("next.config.ts")) {
+    suggestedFramework = "nextjs";
+  } else if (blobPaths.has("astro.config.mjs") || blobPaths.has("astro.config.js") || blobPaths.has("astro.config.ts")) {
+    suggestedFramework = "astro";
+  } else if (blobPaths.has("nuxt.config.ts") || blobPaths.has("nuxt.config.js") || blobPaths.has("nuxt.config.mjs")) {
+    suggestedFramework = "nuxt";
+  } else if (blobPaths.has("svelte.config.js") || blobPaths.has("svelte.config.mjs")) {
+    suggestedFramework = "sveltekit";
+  } else if (blobPaths.has("remix.config.js") || blobPaths.has("remix.config.mjs") || blobPaths.has("remix.config.ts")) {
+    suggestedFramework = "remix";
+  } else if (blobPaths.has("vite.config.js") || blobPaths.has("vite.config.ts") || blobPaths.has("vite.config.mjs")) {
+    suggestedFramework = "vite";
+  } else if (blobPaths.has("index.html")) {
+    suggestedFramework = "static";
+  }
+
+  return {
+    available: true,
+    suggestedFramework,
+    packageManager,
+    isMonorepo,
+    workspaceCandidates
+  };
+}

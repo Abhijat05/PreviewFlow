@@ -197,6 +197,12 @@ export function serializeProjectSafe(project) {
     archivedAt: project.archivedAt || null,
     defaultPreviewTtlHours:
       typeof project.defaultPreviewTtlHours === "number" ? project.defaultPreviewTtlHours : null,
+    rootDirectory: project.rootDirectory || null,
+    buildPreset: project.buildPreset || null,
+    installCommand: project.installCommand || null,
+    buildCommand: project.buildCommand || null,
+    outputDirectory: project.outputDirectory || null,
+    startCommand: project.startCommand || null,
     hasWebhook: Boolean(project.webhookId),
     allowForkBuilds: Boolean(project.allowForkBuilds)
   };

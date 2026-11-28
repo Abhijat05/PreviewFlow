@@ -16,17 +16,21 @@ import {
 import {
   fetchRepoBranches,
   registerProjectWebhook,
-  unregisterProjectWebhook
+  unregisterProjectWebhook,
+  inspectRepoBuildHints
 } from "../services/githubRepoService.js";
 import { enforceBuildQuota } from "../services/quotaService.js";
 import { triggerBuild, closeOrDeletePreview } from "../services/buildOrchestrator.js";
 import { recordHttpAudit } from "../services/auditService.js";
 import {
+  BUILD_PRESETS,
   validateEnvVarKey,
   normalizeFrameworkPreset,
   normalizeProjectDisplayName,
   isValidBranchName,
-  normalizeAllowedBranches
+  normalizeAllowedBranches,
+  normalizeRepoRelativePath,
+  normalizeBuildCommand
 } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 
@@ -198,6 +202,48 @@ function validateAndBuildProjectPatch(body = {}) {
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(body, "buildPreset")) {
+    const rawPreset = body.buildPreset;
+    if (rawPreset === null || (typeof rawPreset === "string" && !rawPreset.trim())) {
+      data.buildPreset = null;
+    } else {
+      const normalizedPreset = normalizeFrameworkPreset(rawPreset);
+      if (!normalizedPreset) {
+        return { error: "invalid_framework" };
+      }
+      data.buildPreset = normalizedPreset;
+      if (!Object.prototype.hasOwnProperty.call(body, "framework")) {
+        data.framework = normalizedPreset;
+      }
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "rootDirectory")) {
+    const rootCheck = normalizeRepoRelativePath(body.rootDirectory);
+    if (!rootCheck.valid) {
+      return { error: "invalid_path", message: rootCheck.error };
+    }
+    data.rootDirectory = rootCheck.value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "outputDirectory")) {
+    const outCheck = normalizeRepoRelativePath(body.outputDirectory, { allowDot: true });
+    if (!outCheck.valid) {
+      return { error: "invalid_path", message: outCheck.error };
+    }
+    data.outputDirectory = outCheck.value;
+  }
+
+  for (const field of ["installCommand", "buildCommand", "startCommand"]) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) {
+      const cmdCheck = normalizeBuildCommand(body[field]);
+      if (!cmdCheck.valid) {
+        return { error: "invalid_command", message: cmdCheck.error };
+      }
+      data[field] = cmdCheck.value;
+    }
+  }
+
   return { error: null, data };
 }
 
@@ -236,7 +282,8 @@ function formatProjectBuild(build) {
     exitCode: build.exitCode ?? null,
     prNumber: build.preview?.prNumber ?? null,
     previewUrl: build.preview?.url || null,
-    previewStatus: build.preview?.status || null
+    previewStatus: build.preview?.status || null,
+    annotationCount: Number(build._count?.annotations) || 0
   };
 }
 
@@ -352,6 +399,61 @@ export async function handleGetProject(req, res) {
 }
 
 /**
+ * GET /api/projects/presets
+ */
+export function handleGetBuildPresets(_req, res) {
+  return res.json({
+    presets: Object.values(BUILD_PRESETS)
+  });
+}
+
+/**
+ * GET /api/projects/:id/detect
+ */
+export async function handleDetectProjectBuildConfig(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res);
+    if (!project) return;
+
+    const ghToken = resolveGithubToken(project, req);
+    if (!ghToken) {
+      return res.json({
+        available: false,
+        suggestedFramework: project.framework || null,
+        packageManager: "npm",
+        isMonorepo: Boolean(project.rootDirectory),
+        workspaceCandidates: project.rootDirectory ? [project.rootDirectory] : []
+      });
+    }
+
+    try {
+      const hints = await inspectRepoBuildHints({
+        repoOwner: project.repoOwner,
+        repoName: project.repoName,
+        branch: project.defaultBranch || "main",
+        accessToken: ghToken
+      });
+      return res.json(hints);
+    } catch (ghErr) {
+      logger.warn("GitHub build hint detection fallback", {
+        projectId: project.id,
+        status: ghErr?.response?.status || null
+      });
+      return res.json({
+        available: false,
+        suggestedFramework: project.framework || null,
+        packageManager: "npm",
+        isMonorepo: Boolean(project.rootDirectory),
+        workspaceCandidates: project.rootDirectory ? [project.rootDirectory] : []
+      });
+    }
+  } catch (err) {
+    logger.error("Failed to detect project build config", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_detect_build_config" });
+  }
+}
+
+/**
  * PATCH /api/projects/:id
  */
 export async function handlePatchProject(req, res) {
@@ -359,9 +461,9 @@ export async function handlePatchProject(req, res) {
     const project = await loadAuthorizedProject(req, res);
     if (!project) return;
 
-    const { error, data } = validateAndBuildProjectPatch(req.body || {});
+    const { error, message, data } = validateAndBuildProjectPatch(req.body || {});
     if (error) {
-      return res.status(400).json({ error });
+      return res.status(400).json(message ? { error, message } : { error });
     }
 
     const updatedFields = Object.keys(data);
@@ -957,6 +1059,9 @@ export async function handleGetProjectBuilds(req, res) {
         include: {
           preview: {
             select: { id: true, prNumber: true, url: true, status: true }
+          },
+          _count: {
+            select: { annotations: true }
           }
         },
         orderBy: { queuedAt: "desc" }
@@ -1077,7 +1182,9 @@ export async function handleRedeployProjectBuild(req, res) {
 }
 
 router.get("/", requireAuth, handleListProjects);
+router.get("/presets", requireAuth, handleGetBuildPresets);
 router.get("/:id", requireAuth, handleGetProject);
+router.get("/:id/detect", requireAuth, handleDetectProjectBuildConfig);
 router.patch("/:id", requireAuth, handlePatchProject);
 router.post("/:id/archive", requireAuth, handleArchiveProject);
 router.post("/:id/unarchive", requireAuth, handleUnarchiveProject);

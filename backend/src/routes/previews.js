@@ -7,6 +7,7 @@ import { closeOrDeletePreview } from "../services/buildOrchestrator.js";
 import { parseExpirationInput } from "../services/previewExpirationService.js";
 import { compareRepoCommits } from "../services/githubRepoService.js";
 import { recordHttpAudit } from "../services/auditService.js";
+import { normalizeAnnotationTag } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
@@ -75,6 +76,21 @@ function formatBuildSummary(build) {
   };
 }
 
+function formatAnnotationDto(row) {
+  if (!row || typeof row !== "object") return null;
+  return {
+    id: row.id,
+    previewId: row.previewId,
+    buildId: row.buildId || null,
+    buildNumber: row.build?.buildNumber ?? null,
+    authorUserId: row.authorUserId,
+    authorName: row.authorName || "Owner",
+    tag: row.tag || "NOTE",
+    body: row.body,
+    createdAt: row.createdAt
+  };
+}
+
 function isRealCommitSha(sha) {
   if (typeof sha !== "string") return false;
   const trimmed = sha.trim();
@@ -133,12 +149,30 @@ export async function handleGetPreviewDetails(req, res) {
     const latestBuild =
       builds.find((b) => b.id === preview.latestBuildId) || builds[0] || null;
 
+    let annotations = [];
+    if (typeof prisma.deploymentAnnotation?.findMany === "function") {
+      try {
+        const rawAnnotations =
+          (await prisma.deploymentAnnotation.findMany({
+            where: { previewId: preview.id },
+            include: { build: { select: { id: true, buildNumber: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 20
+          })) || [];
+        annotations = rawAnnotations.map(formatAnnotationDto).filter(Boolean);
+      } catch {
+        annotations = [];
+      }
+    }
+
     return res.json({
       preview: formatPreviewDto(preview),
       project: serializeProjectSafe(preview.project),
       activeBuild,
       latestBuild,
-      builds
+      builds,
+      annotations,
+      annotationCount: annotations.length
     });
   } catch (err) {
     logger.error("Failed to load preview details", { previewId: req.params?.id, err });
@@ -348,9 +382,155 @@ export async function handleComparePreviewBuilds(req, res) {
   }
 }
 
+/**
+ * GET /api/previews/:id/annotations
+ */
+export async function handleListPreviewAnnotations(req, res) {
+  try {
+    const preview = await loadAuthorizedPreview(req, res);
+    if (!preview) return;
+
+    const buildIdFilter =
+      typeof req.query?.buildId === "string" && req.query.buildId.trim()
+        ? req.query.buildId.trim()
+        : null;
+
+    const rows =
+      typeof prisma.deploymentAnnotation?.findMany === "function"
+        ? (await prisma.deploymentAnnotation.findMany({
+            where: buildIdFilter
+              ? { previewId: preview.id, buildId: buildIdFilter }
+              : { previewId: preview.id },
+            include: { build: { select: { id: true, buildNumber: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 50
+          })) || []
+        : [];
+
+    return res.json({
+      previewId: preview.id,
+      annotations: rows.map(formatAnnotationDto).filter(Boolean)
+    });
+  } catch (err) {
+    logger.error("Failed to list preview annotations", { previewId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_list_annotations" });
+  }
+}
+
+/**
+ * POST /api/previews/:id/annotations
+ */
+export async function handleCreatePreviewAnnotation(req, res) {
+  try {
+    const preview = await loadAuthorizedPreview(req, res);
+    if (!preview) return;
+
+    const rawBody = typeof req.body?.body === "string" ? req.body.body.trim() : "";
+    if (!rawBody || rawBody.length > 1000) {
+      return res.status(400).json({
+        error: "invalid_annotation_body",
+        message: "Annotation note must be between 1 and 1000 characters."
+      });
+    }
+
+    const tag = normalizeAnnotationTag(req.body?.tag);
+    let buildId = null;
+    if (typeof req.body?.buildId === "string" && req.body.buildId.trim()) {
+      const candidateBuildId = req.body.buildId.trim();
+      const buildRow = await prisma.build.findUnique({ where: { id: candidateBuildId } });
+      if (!buildRow || buildRow.previewId !== preview.id) {
+        return res.status(404).json({ error: "build_not_found" });
+      }
+      buildId = buildRow.id;
+    }
+
+    const actor = await prisma.user.findUnique({ where: { id: req.auth.userId } }).catch(() => null);
+    const created = await prisma.deploymentAnnotation.create({
+      data: {
+        previewId: preview.id,
+        buildId,
+        authorUserId: req.auth.userId,
+        authorName: actor?.name || actor?.email || "Owner",
+        tag,
+        body: rawBody
+      },
+      include: {
+        build: { select: { id: true, buildNumber: true } }
+      }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PREVIEW_ANNOTATION_CREATED",
+      resourceType: "DeploymentAnnotation",
+      resourceId: created.id,
+      status: "SUCCESS",
+      metadata: {
+        previewId: preview.id,
+        buildId,
+        tag
+      }
+    });
+
+    return res.status(201).json({
+      annotation: formatAnnotationDto(created)
+    });
+  } catch (err) {
+    logger.error("Failed to create preview annotation", { previewId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_create_annotation" });
+  }
+}
+
+/**
+ * DELETE /api/previews/:id/annotations/:annotationId
+ */
+export async function handleDeletePreviewAnnotation(req, res) {
+  try {
+    const preview = await loadAuthorizedPreview(req, res);
+    if (!preview) return;
+
+    const annotationId = req.params?.annotationId;
+    if (!annotationId) {
+      return res.status(400).json({ error: "missing_annotation_id" });
+    }
+
+    const existing = await prisma.deploymentAnnotation.findUnique({
+      where: { id: annotationId }
+    });
+    if (!existing || existing.previewId !== preview.id) {
+      return res.status(404).json({ error: "annotation_not_found" });
+    }
+
+    await prisma.deploymentAnnotation.delete({
+      where: { id: existing.id }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PREVIEW_ANNOTATION_DELETED",
+      resourceType: "DeploymentAnnotation",
+      resourceId: existing.id,
+      status: "SUCCESS",
+      metadata: { previewId: preview.id }
+    });
+
+    return res.json({ deleted: true, id: existing.id });
+  } catch (err) {
+    logger.error("Failed to delete preview annotation", {
+      previewId: req.params?.id,
+      annotationId: req.params?.annotationId,
+      err
+    });
+    return res.status(500).json({ error: "failed_to_delete_annotation" });
+  }
+}
+
 router.get("/:id", requireAuth, handleGetPreviewDetails);
 router.patch("/:id/expiration", requireAuth, handleUpdatePreviewExpiration);
 router.post("/:id/cleanup", requireAuth, handleCleanupPreview);
 router.get("/:id/compare", requireAuth, handleComparePreviewBuilds);
+router.get("/:id/annotations", requireAuth, handleListPreviewAnnotations);
+router.post("/:id/annotations", requireAuth, handleCreatePreviewAnnotation);
+router.delete("/:id/annotations/:annotationId", requireAuth, handleDeletePreviewAnnotation);
 
 export default router;
