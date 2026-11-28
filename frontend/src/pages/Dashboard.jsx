@@ -265,8 +265,16 @@ export default function Dashboard() {
 
     return projects
       .map((proj) => {
+        const isArchived = Boolean(proj.isArchived);
+        if (statusFilter === "archived") {
+          if (!isArchived) return null;
+        } else if (isArchived) {
+          return null;
+        }
+
         const repoMatches =
           !query ||
+          (proj.name && proj.name.toLowerCase().includes(query)) ||
           proj.repoName.toLowerCase().includes(query) ||
           proj.repoOwner.toLowerCase().includes(query) ||
           (proj.framework && proj.framework.toLowerCase().includes(query));
@@ -280,6 +288,14 @@ export default function Dashboard() {
           }
           return true;
         });
+
+        if (statusFilter === "archived") {
+          if (query && !repoMatches && previews.length === 0) return null;
+          return {
+            ...proj,
+            previews: repoMatches ? proj.previews || [] : previews
+          };
+        }
 
         if (statusFilter !== "all" && previews.length === 0) return null;
         if (query && !repoMatches && previews.length === 0) return null;
@@ -580,7 +596,8 @@ export default function Dashboard() {
                     { key: "all", label: "All" },
                     { key: "live", label: "Live" },
                     { key: "building", label: "In Progress" },
-                    { key: "error", label: "Errors" }
+                    { key: "error", label: "Errors" },
+                    { key: "archived", label: "Archived" }
                   ].map((opt) => (
                     <button
                       key={opt.key}

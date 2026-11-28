@@ -1,0 +1,504 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import ProjectDetails from "../pages/ProjectDetails.jsx";
+import api from "../api.js";
+
+const mockAuthState = { tier: "PRO" };
+
+vi.mock("../api.js", () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn()
+  }
+}));
+
+vi.mock("../context/AuthContext.jsx", () => ({
+  useAuth: () => ({
+    tier: mockAuthState.tier,
+    refreshUser: vi.fn().mockResolvedValue({})
+  })
+}));
+
+vi.mock("../pages/Logs.jsx", () => ({
+  default: ({ previewId, onClose }) => (
+    <div data-testid="mock-logs-drawer">
+      <span>Logs for {previewId}</span>
+      <button type="button" onClick={onClose}>
+        Close Logs
+      </button>
+    </div>
+  )
+}));
+
+const sampleProject = {
+  id: "proj_1",
+  name: "Marketing Web",
+  repoOwner: "octocat",
+  repoName: "web-app",
+  framework: "nextjs",
+  defaultBranch: "main",
+  allowedBranches: [],
+  allowForkBuilds: false,
+  hasWebhook: true,
+  isArchived: false
+};
+
+const sampleBuilds = [
+  {
+    id: "bld_1",
+    previewId: "prev_1",
+    buildNumber: 12,
+    prNumber: 7,
+    branch: "feat/ui",
+    commitSha: "abcdef1234567890",
+    commitMessage: "feat: add workspace shell",
+    status: "COMPLETED",
+    durationSec: 18,
+    queuedAt: "2026-11-28T06:00:00.000Z",
+    completedAt: "2026-11-28T06:00:18.000Z",
+    previewUrl: "http://pr-7.localhost:3000",
+    previewStatus: "live"
+  },
+  {
+    id: "bld_2",
+    previewId: "prev_2",
+    buildNumber: 11,
+    prNumber: 6,
+    branch: "fix/api",
+    commitSha: "1122334455667788",
+    commitMessage: "fix: guard null env",
+    status: "FAILED",
+    errorMessage: "Build exited with code 1",
+    durationSec: 9,
+    queuedAt: "2026-11-28T05:00:00.000Z",
+    failedAt: "2026-11-28T05:00:09.000Z"
+  }
+];
+
+function renderProjectWorkspace(initialEntry = "/projects/proj_1") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="/projects/:id" element={<ProjectDetails />} />
+        <Route path="/dashboard" element={<div>Dashboard Workspace</div>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+function setupDefaultGetMocks({ projectOverrides = {}, envVars = [] } = {}) {
+  const project = { ...sampleProject, ...projectOverrides };
+  api.get.mockImplementation((url, config) => {
+    if (url === "/api/projects/proj_1") {
+      return Promise.resolve({
+        data: {
+          project,
+          previews: [
+            {
+              id: "prev_1",
+              prNumber: 7,
+              status: "live",
+              url: "http://pr-7.localhost:3000"
+            }
+          ],
+          envVarCount: envVars.length
+        }
+      });
+    }
+
+    if (url === "/api/projects/proj_1/builds") {
+      const params = config?.params || {};
+      const filtered = sampleBuilds.filter((b) => {
+        if (params.status && b.status !== params.status) return false;
+        if (params.branch && b.branch !== params.branch) return false;
+        if (params.q) {
+          const q = String(params.q).toLowerCase();
+          const hit =
+            b.commitSha.toLowerCase().includes(q) ||
+            b.commitMessage.toLowerCase().includes(q) ||
+            b.branch.toLowerCase().includes(q) ||
+            String(b.prNumber).includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
+      return Promise.resolve({
+        data: {
+          builds: filtered,
+          total: filtered.length,
+          branches: ["feat/ui", "fix/api"],
+          stats: { total: 2, completed: 1, failed: 1, successRate: 50 }
+        }
+      });
+    }
+
+    if (url === "/api/projects/proj_1/github/branches") {
+      return Promise.resolve({
+        data: {
+          branches: [
+            { name: "main", protected: true },
+            { name: "develop", protected: false }
+          ],
+          defaultBranch: project.defaultBranch || "main",
+          githubSynced: true
+        }
+      });
+    }
+
+    if (url === "/api/projects/proj_1/env") {
+      return Promise.resolve({
+        data: {
+          envVars
+        }
+      });
+    }
+
+    return Promise.resolve({ data: {} });
+  });
+}
+
+describe("ProjectDetails Workspace", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthState.tier = "PRO";
+  });
+
+  it("renders loading skeleton while project request is pending", () => {
+    api.get.mockImplementation(() => new Promise(() => {}));
+
+    const { container } = renderProjectWorkspace();
+
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+  });
+
+  it("displays explicit error recovery state and retries project load", async () => {
+    const user = userEvent.setup();
+    let projectAttempt = 0;
+    api.get.mockImplementation((url) => {
+      if (url === "/api/projects/proj_1") {
+        projectAttempt += 1;
+        if (projectAttempt === 1) {
+          return Promise.reject({ response: { data: { error: "Project service unavailable" } } });
+        }
+        return Promise.resolve({
+          data: {
+            project: sampleProject,
+            previews: [],
+            envVarCount: 2
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/builds") {
+        return Promise.resolve({
+          data: { builds: [], total: 0, branches: [], stats: null }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    renderProjectWorkspace();
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(screen.getByText("Project service unavailable")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /^retry$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Marketing Web" })).toBeInTheDocument();
+    });
+    expect(screen.getByText("octocat/web-app")).toBeInTheDocument();
+    expect(screen.getByText("Next.js")).toBeInTheDocument();
+    expect(screen.getByText(/2 env vars/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /build history/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /settings/i })).toBeInTheDocument();
+  });
+
+  it("navigates back to dashboard when Back button is clicked", async () => {
+    const user = userEvent.setup();
+    setupDefaultGetMocks();
+
+    renderProjectWorkspace();
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Marketing Web" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /back to dashboard/i }));
+    expect(screen.getByText("Dashboard Workspace")).toBeInTheDocument();
+  });
+
+  it("supports build history search, status/branch filters, logs drawer, and commit redeploy", async () => {
+    const user = userEvent.setup();
+    setupDefaultGetMocks();
+    api.post.mockResolvedValue({ data: { success: true } });
+
+    renderProjectWorkspace("/projects/proj_1?tab=builds");
+
+    await waitFor(() => {
+      expect(screen.getByText("feat: add workspace shell")).toBeInTheDocument();
+      expect(screen.getByText("fix: guard null env")).toBeInTheDocument();
+    });
+
+    // Search builds (debounced 250ms in ProjectBuildHistory)
+    await user.type(screen.getByLabelText("Search builds"), "abcdef1");
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith("/api/projects/proj_1/builds", {
+        params: { q: "abcdef1" }
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await waitFor(() => {
+      expect(screen.getByText("fix: guard null env")).toBeInTheDocument();
+    });
+
+    // Filter by status
+    await user.click(screen.getByRole("button", { name: "Failed" }));
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith("/api/projects/proj_1/builds", {
+        params: { status: "FAILED" }
+      });
+    });
+
+    // Reset status back to All and filter by branch
+    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.selectOptions(screen.getByLabelText("Filter by branch"), "feat/ui");
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith("/api/projects/proj_1/builds", {
+        params: { branch: "feat/ui" }
+      });
+    });
+
+    // Open and close Logs drawer
+    await user.click(screen.getByRole("button", { name: /^logs$/i }));
+    expect(screen.getByTestId("mock-logs-drawer")).toHaveTextContent("Logs for prev_1");
+    await user.click(screen.getByRole("button", { name: /close logs/i }));
+    expect(screen.queryByTestId("mock-logs-drawer")).not.toBeInTheDocument();
+
+    // Redeploy commit
+    await user.click(screen.getByRole("button", { name: /redeploy commit/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/builds/bld_1/redeploy", {});
+    });
+  });
+
+  it("updates project name, GitHub branch policy & webhook, and env vars on Settings tab", async () => {
+    const user = userEvent.setup();
+    setupDefaultGetMocks({
+      envVars: [
+        {
+          id: "env_existing",
+          key: "LEGACY_SECRET",
+          isSecret: true,
+          exposeAtBuild: false,
+          maskedValue: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+        }
+      ]
+    });
+
+    api.patch.mockImplementation((url, body) => {
+      if (url === "/api/projects/proj_1") {
+        return Promise.resolve({
+          data: {
+            project: {
+              ...sampleProject,
+              ...body
+            }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.post.mockImplementation((url, body) => {
+      if (url === "/api/projects/proj_1/webhook/sync") {
+        return Promise.resolve({
+          data: {
+            project: { ...sampleProject, hasWebhook: true }
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/env") {
+        return Promise.resolve({
+          data: {
+            created: true,
+            envVar: {
+              id: "env_new",
+              key: body.key,
+              isSecret: body.isSecret,
+              exposeAtBuild: body.exposeAtBuild,
+              maskedValue: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+            }
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/env/env_new/reveal") {
+        return Promise.resolve({
+          data: {
+            value: "super-secret-token"
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.delete.mockResolvedValue({ data: { success: true } });
+
+    renderProjectWorkspace();
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Marketing Web" })).toBeInTheDocument();
+    });
+
+    // Switch to Settings tab
+    await user.click(screen.getByRole("button", { name: /settings/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/display name/i)).toBeInTheDocument();
+      expect(api.get).toHaveBeenCalledWith("/api/projects/proj_1/github/branches");
+      expect(api.get).toHaveBeenCalledWith("/api/projects/proj_1/env");
+    });
+
+    // General Settings: rename project
+    const nameInput = screen.getByLabelText(/display name/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, "Customer Portal");
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1", {
+        name: "Customer Portal",
+        framework: "nextjs"
+      });
+      expect(screen.getByRole("heading", { name: "Customer Portal" })).toBeInTheDocument();
+    });
+
+    // GitHub section: toggle branch allowlist + allowForkBuilds + sync webhook
+    await user.click(screen.getByRole("button", { name: /selected branches/i }));
+    await user.click(screen.getByRole("button", { name: "develop" }));
+    await user.click(screen.getByRole("checkbox", { name: /allow pr builds from external forks/i }));
+    await user.click(screen.getByRole("button", { name: /save branch settings/i }));
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1", {
+        defaultBranch: "main",
+        allowedBranches: ["develop"],
+        allowForkBuilds: true
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: /sync webhook/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/webhook/sync", {});
+    });
+
+    // Env Vars section: add masked variable, reveal, delete
+    await user.type(screen.getByLabelText(/^key$/i), "API_KEY");
+    await user.type(screen.getByLabelText(/^value$/i), "super-secret-token");
+    await user.click(screen.getByRole("button", { name: /save variable/i }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/env", {
+        key: "API_KEY",
+        value: "super-secret-token",
+        isSecret: true,
+        exposeAtBuild: false
+      });
+      expect(screen.getByText("API_KEY")).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText("\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022").length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole("button", { name: "Reveal API_KEY" }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/env/env_new/reveal", {});
+      expect(screen.getByText("super-secret-token")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete API_KEY" }));
+    await user.click(screen.getByRole("button", { name: "Confirm delete API_KEY" }));
+    await waitFor(() => {
+      expect(api.delete).toHaveBeenCalledWith("/api/projects/proj_1/env/env_new");
+      expect(screen.queryByText("API_KEY")).not.toBeInTheDocument();
+    });
+  });
+
+  it("supports archiving, restoring, and typed repoName confirmed deletion in Danger Zone", async () => {
+    const user = userEvent.setup();
+    setupDefaultGetMocks();
+
+    api.post.mockImplementation((url) => {
+      if (url === "/api/projects/proj_1/archive") {
+        return Promise.resolve({
+          data: {
+            project: { ...sampleProject, isArchived: true },
+            closedPreviewsCount: 1
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/unarchive") {
+        return Promise.resolve({
+          data: {
+            project: { ...sampleProject, isArchived: false }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+    api.delete.mockResolvedValue({ data: { success: true } });
+
+    renderProjectWorkspace("/projects/proj_1?tab=settings");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /archive project/i })).toBeInTheDocument();
+    });
+
+    // Archive project
+    await user.click(screen.getByRole("button", { name: /archive project/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/archive", {});
+      expect(screen.getByText("Archived")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /restore project/i })).toBeInTheDocument();
+    });
+
+    // Restore project
+    await user.click(screen.getByRole("button", { name: /restore project/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/projects/proj_1/unarchive", {});
+      expect(screen.queryByText("Archived")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /archive project/i })).toBeInTheDocument();
+    });
+
+    // Permanent delete requires typed repoName
+    await user.click(screen.getByRole("button", { name: /^delete project$/i }));
+
+    const dialog = screen.getByRole("dialog", { name: /confirm project deletion/i });
+    expect(dialog).toBeInTheDocument();
+
+    const confirmDeleteBtn = screen.getByRole("button", { name: /permanently delete/i });
+    expect(confirmDeleteBtn).toBeDisabled();
+
+    const confirmInput = screen.getByLabelText(/confirm repository name/i);
+    await user.type(confirmInput, "wrong-name");
+    expect(confirmDeleteBtn).toBeDisabled();
+
+    await user.clear(confirmInput);
+    await user.type(confirmInput, "web-app");
+    expect(confirmDeleteBtn).toBeEnabled();
+
+    await user.click(confirmDeleteBtn);
+    await waitFor(() => {
+      expect(api.delete).toHaveBeenCalledWith("/api/projects/proj_1", {
+        data: { confirmRepo: "web-app" }
+      });
+      expect(screen.getByText("Dashboard Workspace")).toBeInTheDocument();
+    });
+  });
+});

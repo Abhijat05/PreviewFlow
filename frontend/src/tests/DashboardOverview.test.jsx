@@ -259,4 +259,65 @@ describe("Dashboard Overview & Quick Actions (Phase 4A)", () => {
     await user.click(screen.getByRole("button", { name: /reset filters/i }));
     expect(screen.getByText("web-app")).toBeInTheDocument();
   });
+
+  it("hides archived projects by default, reveals them via Archived filter, and exposes Builds/Settings links", async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValue({
+      data: {
+        ...sampleOverview,
+        projects: [
+          ...sampleOverview.projects,
+          {
+            id: "proj_archived",
+            name: "Legacy Portal",
+            repoOwner: "octocat",
+            repoName: "legacy-app",
+            framework: "vite",
+            hasWebhook: false,
+            isArchived: true,
+            previews: []
+          }
+        ]
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("web-app")).toBeInTheDocument();
+    });
+
+    // Active project shows Builds and Settings navigation links
+    expect(screen.getByRole("link", { name: /^builds$/i })).toHaveAttribute(
+      "href",
+      "/projects/proj_1?tab=builds"
+    );
+    expect(screen.getByRole("link", { name: /^settings$/i })).toHaveAttribute(
+      "href",
+      "/projects/proj_1?tab=settings"
+    );
+
+    // Archived project is hidden from default All view
+    expect(screen.queryByText("Legacy Portal")).not.toBeInTheDocument();
+
+    // Clicking Archived filter reveals archived project (even with 0 previews) and hides active project
+    await user.click(screen.getByRole("button", { name: /^archived$/i }));
+
+    expect(screen.queryByText("web-app")).not.toBeInTheDocument();
+    expect(screen.getByText("Legacy Portal")).toBeInTheDocument();
+    expect(screen.getByText("Archived", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getAllByText("octocat/legacy-app").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("link", { name: /^builds$/i })).toHaveAttribute(
+      "href",
+      "/projects/proj_archived?tab=builds"
+    );
+    expect(screen.getByRole("link", { name: /^settings$/i })).toHaveAttribute(
+      "href",
+      "/projects/proj_archived?tab=settings"
+    );
+  });
 });

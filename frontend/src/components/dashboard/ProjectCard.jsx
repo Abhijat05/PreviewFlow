@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Activity,
   Archive,
@@ -8,9 +9,11 @@ import {
   ExternalLink,
   GitBranch,
   GitPullRequest,
+  History,
   Loader2,
   MemoryStick,
   RefreshCw,
+  Settings,
   Terminal,
   Trash2,
   Webhook,
@@ -327,11 +330,17 @@ export default function ProjectCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold tracking-tight text-neutral-950 truncate">
-                {project.repoName}
+                {project.name || project.repoName}
               </h2>
               <span className="text-sm text-neutral-500 font-mono">
-                /{project.repoOwner}
+                {project.name ? `${project.repoOwner}/${project.repoName}` : `/${project.repoOwner}`}
               </span>
+              {project.isArchived && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
+                  <Archive className="w-3 h-3" />
+                  Archived
+                </span>
+              )}
               <a
                 href={`https://github.com/${project.repoOwner}/${project.repoName}`}
                 target="_blank"
@@ -357,27 +366,47 @@ export default function ProjectCard({
         </div>
 
         {/* Project Quick Actions */}
-        {latestActivePreview && (
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onViewLogs(latestActivePreview.id)}
-              className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Terminal className="w-3.5 h-3.5 text-neutral-500" />
-              Latest Logs
-            </button>
-            <button
-              type="button"
-              onClick={() => onRebuild(latestActivePreview)}
-              disabled={processingPreview === latestActivePreview.id || latestActivePreview.status === "building"}
-              className="px-2.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${processingPreview === latestActivePreview.id ? "animate-spin" : ""}`} />
-              Redeploy PR #{latestActivePreview.prNumber}
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            to={`/projects/${project.id}?tab=builds`}
+            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+          >
+            <History className="w-3.5 h-3.5 text-neutral-500" />
+            Builds
+          </Link>
+          <Link
+            to={`/projects/${project.id}?tab=settings`}
+            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5 text-neutral-500" />
+            Settings
+          </Link>
+          {latestActivePreview && (
+            <>
+              <button
+                type="button"
+                onClick={() => onViewLogs(latestActivePreview.id)}
+                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Terminal className="w-3.5 h-3.5 text-neutral-500" />
+                Latest Logs
+              </button>
+              <button
+                type="button"
+                onClick={() => onRebuild(latestActivePreview)}
+                disabled={
+                  processingPreview === latestActivePreview.id ||
+                  latestActivePreview.status === "building" ||
+                  Boolean(project.isArchived)
+                }
+                className="px-2.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${processingPreview === latestActivePreview.id ? "animate-spin" : ""}`} />
+                Redeploy PR #{latestActivePreview.prNumber}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Deployments Body */}
