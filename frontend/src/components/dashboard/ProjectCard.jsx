@@ -4,8 +4,10 @@ import {
   Activity,
   Archive,
   Ban,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   GitBranch,
   GitPullRequest,
@@ -165,10 +167,22 @@ const DeploymentItem = React.memo(function DeploymentItem({
   onViewLogs,
   onOpenStats
 }) {
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const statusStyle = getStatusVisuals(pre.status);
   const isDeleted = pre.status === "deleted";
   const isBuilding = pre.status === "building";
   const isLive = pre.status === "live" || pre.status === "ready";
+
+  const handleCopyUrl = async () => {
+    if (!pre.url) return;
+    try {
+      await navigator.clipboard.writeText(pre.url);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
 
   let timeDisplay = "Pending...";
   if (isBuilding && pre.buildStartedAt) {
@@ -215,17 +229,28 @@ const DeploymentItem = React.memo(function DeploymentItem({
         </div>
 
         {isLive && pre.url ? (
-          <a
-            href={pre.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-between gap-2 w-full bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 px-2.5 py-2 rounded-md transition-colors group/url"
-          >
-            <span className="text-xs font-mono text-neutral-700 truncate group-hover/url:text-blue-600">
-              {pre.url.replace(/^https?:\/\//, "")}
-            </span>
-            <ExternalLink className="w-3.5 h-3.5 text-neutral-400 group-hover/url:text-blue-600 shrink-0" />
-          </a>
+          <div className="flex items-center gap-1.5 w-full">
+            <a
+              href={pre.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 px-2.5 py-2 rounded-md transition-colors group/url"
+            >
+              <span className="text-xs font-mono text-neutral-700 truncate group-hover/url:text-blue-600">
+                {pre.url.replace(/^https?:\/\//, "")}
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 text-neutral-400 group-hover/url:text-blue-600 shrink-0" />
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyUrl}
+              className="p-2 bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-neutral-300 rounded-md text-neutral-500 hover:text-neutral-900 transition-colors shrink-0"
+              title="Copy preview URL"
+              aria-label={`Copy URL for PR #${pre.prNumber}`}
+            >
+              {copiedUrl ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         ) : (
           <div className="w-full h-[34px] flex items-center px-2.5 bg-neutral-50 border border-neutral-100 border-dashed rounded-md text-xs text-neutral-400 font-mono">
             {isBuilding ? (
@@ -244,14 +269,22 @@ const DeploymentItem = React.memo(function DeploymentItem({
       </div>
 
       <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => onViewLogs(pre.id)}
-          className="text-xs font-medium text-neutral-700 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
-        >
-          <Terminal className="w-3.5 h-3.5 text-neutral-500" />
-          View Logs
-        </button>
+        <div className="flex items-center gap-1.5">
+          <Link
+            to={`/previews/${pre.id}`}
+            className="text-xs font-medium text-neutral-700 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
+          >
+            Details
+          </Link>
+          <button
+            type="button"
+            onClick={() => onViewLogs(pre.id)}
+            className="text-xs font-medium text-neutral-700 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Terminal className="w-3.5 h-3.5 text-neutral-500" />
+            View Logs
+          </button>
+        </div>
 
         <div className="flex items-center gap-1">
           <button

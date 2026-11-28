@@ -1,0 +1,397 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Ban,
+  Check,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  GitPullRequest,
+  Loader2,
+  RefreshCw
+} from "lucide-react";
+import api from "../api.js";
+import { useSocket } from "../context/SocketContext.jsx";
+import Toast from "../components/Toast.jsx";
+import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
+import PreviewBuildProgress from "../components/preview/PreviewBuildProgress.jsx";
+import PreviewExpirationCard from "../components/preview/PreviewExpirationCard.jsx";
+import PreviewCommitCompare from "../components/preview/PreviewCommitCompare.jsx";
+import MonitoringPanel from "../components/MonitoringPanel.jsx";
+import Logs from "./Logs.jsx";
+
+function getStatusPill(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "live" || s === "ready") {
+    return {
+      label: "Live",
+      cls: "bg-emerald-50 text-emerald-700 border-emerald-200"
+    };
+  }
+  if (s === "building" || s === "queued") {
+    return {
+      label: "Building",
+      cls: "bg-amber-50 text-amber-700 border-amber-200"
+    };
+  }
+  if (s === "error" || s === "failed") {
+    return {
+      label: "Error",
+      cls: "bg-red-50 text-red-700 border-red-200"
+    };
+  }
+  if (s === "deleted") {
+    return {
+      label: "Cleaned Up",
+      cls: "bg-neutral-100 text-neutral-600 border-neutral-200"
+    };
+  }
+  return {
+    label: status || "Unknown",
+    cls: "bg-neutral-100 text-neutral-600 border-neutral-200"
+  };
+}
+
+function PreviewDetailsSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans" aria-busy="true">
+      <header className="bg-white border-b border-neutral-200 px-6 md:px-10 py-4">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
+          <div className="h-6 w-56 bg-neutral-200 rounded animate-pulse" />
+          <div className="h-8 w-40 bg-neutral-100 rounded animate-pulse" />
+        </div>
+      </header>
+      <main className="max-w-6xl mx-auto px-6 md:px-10 py-8 space-y-6">
+        <div className="h-36 bg-white border border-neutral-200 rounded-xl animate-pulse" />
+        <div className="h-64 bg-white border border-neutral-200 rounded-xl animate-pulse" />
+      </main>
+    </div>
+  );
+}
+
+export default function PreviewDetails() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { socket, joinPreview, leavePreview } = useSocket();
+
+  const [preview, setPreview] = useState(null);
+  const [project, setProject] = useState(null);
+  const [latestBuild, setLatestBuild] = useState(null);
+  const [builds, setBuilds] = useState([]);
+  const [liveStage, setLiveStage] = useState(null);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [redeploying, setRedeploying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const showToast = useCallback((message, type = "info") => {
+    setToast({ message, type });
+  }, []);
+
+  const fetchPreview = useCallback(async () => {
+    if (!id) {
+      setLoading(false);
+      setError("Preview ID is missing.");
+      return;
+    }
+
+    const seq = ++reqSeqRef.current;
+    setLoading(true);
+    setError(null);
+
+    try {
+      const res = await api.get(`/api/previews/${id}`);
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
+
+      const data = res.data || {};
+      if (!data.preview) {
+        setError("Preview deployment could not be found.");
+        return;
+      }
+
+      setPreview(data.preview);
+      setProject(data.project || null);
+      setLatestBuild(data.latestBuild || data.activeBuild || null);
+      setBuilds(Array.isArray(data.builds) ? data.builds : []);
+    } catch (err) {
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
+      setError(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          err?.message ||
+          "Unable to load preview deployment."
+      );
+    } finally {
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [id]);
+
+  useEffect(() => {
+    setLiveStage(null);
+    fetchPreview();
+  }, [fetchPreview]);
+
+  useEffect(() => {
+    if (!id || !socket) return;
+    joinPreview?.(id);
+
+    const handleStatusUpdate = (payload) => {
+      if (!payload || payload.previewId !== id) return;
+      if (payload.stage) {
+        setLiveStage(payload.stage);
+      }
+      setPreview((prev) => (prev ? { ...prev, ...payload } : prev));
+      if (payload.status === "live" || payload.status === "error" || payload.status === "deleted") {
+        fetchPreview();
+      }
+    };
+
+    socket.on?.("preview-status-update", handleStatusUpdate);
+    return () => {
+      socket.off?.("preview-status-update", handleStatusUpdate);
+      leavePreview?.(id);
+    };
+  }, [id, socket, joinPreview, leavePreview, fetchPreview]);
+
+  const handleCopyUrl = async () => {
+    if (!preview?.url) return;
+    try {
+      await navigator.clipboard.writeText(preview.url);
+      setCopiedUrl(true);
+      showToast("Preview URL copied to clipboard.", "success");
+      setTimeout(() => {
+        if (mountedRef.current) setCopiedUrl(false);
+      }, 2000);
+    } catch {
+      showToast("Could not copy URL cleanly.", "warning");
+    }
+  };
+
+  const handleRedeploy = async () => {
+    if (!preview?.id || redeploying) return;
+    setRedeploying(true);
+    try {
+      await api.post(`/api/preview/${preview.id}/rebuild`, {});
+      setLiveStage("queued");
+      setPreview((prev) => (prev ? { ...prev, status: "building" } : prev));
+      showToast("Redeploy queued cleanly.", "success");
+      await fetchPreview();
+    } catch (err) {
+      showToast(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          "Failed to redeploy preview.",
+        "error"
+      );
+    } finally {
+      if (mountedRef.current) setRedeploying(false);
+    }
+  };
+
+  const handleCancelBuild = async () => {
+    if (!preview?.id || cancelling) return;
+    setCancelling(true);
+    try {
+      await api.post(`/api/preview/${preview.id}/cancel`, { reason: "Cancelled from preview details" });
+      showToast("Active build cancelled.", "info");
+      await fetchPreview();
+    } catch (err) {
+      showToast(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          "Failed to cancel active build.",
+        "error"
+      );
+    } finally {
+      if (mountedRef.current) setCancelling(false);
+    }
+  };
+
+  if (loading && !preview) {
+    return <PreviewDetailsSkeleton />;
+  }
+
+  if (error && !preview) {
+    return (
+      <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans">
+        <header className="bg-white border-b border-neutral-200 px-6 md:px-10 py-4">
+          <div className="max-w-6xl mx-auto">
+            <button
+              type="button"
+              onClick={() => navigate("/dashboard")}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back to Dashboard
+            </button>
+          </div>
+        </header>
+        <main className="max-w-6xl mx-auto px-6 md:px-10 py-14">
+          <div
+            role="alert"
+            className="bg-white border border-red-200 rounded-xl p-10 text-center max-w-xl mx-auto shadow-sm space-y-4"
+          >
+            <AlertCircle className="w-6 h-6 text-red-600 mx-auto" />
+            <div>
+              <h1 className="text-base font-semibold text-neutral-950">
+                Could not load preview deployment
+              </h1>
+              <p className="text-sm text-neutral-600 mt-1">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchPreview}
+              className="px-4 py-2 text-sm font-medium bg-neutral-950 hover:bg-black text-white rounded-lg inline-flex items-center gap-2"
+            >
+              <RefreshCw className="w-4 h-4" /> Retry
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const pill = getStatusPill(preview?.status);
+  const isBuilding = String(preview?.status || "").toLowerCase() === "building";
+  const isLive = ["live", "ready"].includes(String(preview?.status || "").toLowerCase());
+  const projectLabel = project?.name || project?.repoName || "Project";
+
+  return (
+    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-hidden">
+      {toast && (
+        <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
+      )}
+
+      {/* Header & URL Action Bar */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
+        <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm min-w-0">
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard")}
+                className="text-neutral-500 hover:text-neutral-950 font-medium transition-colors"
+              >
+                Dashboard
+              </button>
+              <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
+              {project?.id && (
+                <>
+                  <Link
+                    to={`/projects/${project.id}`}
+                    className="text-neutral-600 hover:text-neutral-950 font-medium truncate max-w-[200px]"
+                  >
+                    {projectLabel}
+                  </Link>
+                  <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
+                </>
+              )}
+              <h1 className="text-base font-semibold text-neutral-950 inline-flex items-center gap-1.5">
+                <GitPullRequest className="w-4 h-4 text-neutral-500" />
+                PR #{preview?.prNumber}
+              </h1>
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold uppercase tracking-wider ${pill.cls}`}
+              >
+                {pill.label}
+              </span>
+              {project?.framework && <FrameworkBadge framework={project.framework} />}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isBuilding && (
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={handleCancelBuild}
+                  className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-md inline-flex items-center gap-1.5"
+                >
+                  {cancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
+                  Cancel Build
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={redeploying || isBuilding || project?.isArchived}
+                onClick={handleRedeploy}
+                className="px-3.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${redeploying ? "animate-spin" : ""}`} />
+                Redeploy
+              </button>
+            </div>
+          </div>
+
+          {/* Copy / Open URL Strip */}
+          {isLive && preview?.url && (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-lg">
+              <span className="text-xs font-mono text-neutral-800 truncate">{preview.url}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleCopyUrl}
+                  className="px-2.5 py-1 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {copiedUrl ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-neutral-500" />
+                  )}
+                  {copiedUrl ? "Copied" : "Copy URL"}
+                </button>
+                <a
+                  href={preview.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1 text-xs font-medium bg-neutral-900 hover:bg-black text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+                >
+                  Open Preview
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 md:px-10 py-8 space-y-6">
+        <PreviewBuildProgress preview={preview} latestBuild={latestBuild} liveStage={liveStage} />
+
+        <PreviewExpirationCard
+          preview={preview}
+          onUpdated={(updated) => setPreview((prev) => ({ ...(prev || {}), ...updated }))}
+          onCleanedUp={(updated) => setPreview((prev) => ({ ...(prev || {}), ...(updated || { status: "deleted", url: null }) }))}
+          showToast={showToast}
+        />
+
+        <Logs
+          previewId={preview.id}
+          embeddedHeightClass="h-[460px] rounded-xl border border-neutral-800 overflow-hidden shadow-sm"
+        />
+
+        <PreviewCommitCompare previewId={preview.id} builds={builds} />
+
+        <section aria-label="Live telemetry">
+          <MonitoringPanel previewId={preview.id} status={preview.status} />
+        </section>
+      </main>
+    </div>
+  );
+}

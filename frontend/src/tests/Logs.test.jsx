@@ -143,4 +143,52 @@ describe("8. Logs Terminal Component Tests", () => {
     await user.click(screen.getByTitle("Copy"));
     expect(writeTextMock).toHaveBeenCalledWith("Build log content for clipboard");
   });
+
+  it("filters logs by keyword search, severity level pills, and toggles line numbers", async () => {
+    const user = userEvent.setup();
+    api.get.mockResolvedValueOnce({
+      data: {
+        logs: [
+          "> docker build -t preview:1 .",
+          "WARN deprecated dependency detected",
+          "npm ERR! build failed cleanly",
+          "Server listening on port 3000"
+        ].join("\n")
+      }
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/logs/prev_filter"]}>
+        <Routes>
+          <Route path="/logs/:id" element={<Logs />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Server listening/)).toBeInTheDocument();
+    });
+
+    // Level filter: Errors only
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(screen.getByText(/npm ERR!/)).toBeInTheDocument();
+    expect(screen.queryByText(/Server listening/)).not.toBeInTheDocument();
+
+    // Reset via All pill and filter by keyword
+    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.type(screen.getByLabelText("Search build logs"), "port 3000");
+    expect(screen.getByText("1 match")).toBeInTheDocument();
+    expect(screen.queryByText(/docker build/)).not.toBeInTheDocument();
+
+    // No match + Reset log filter
+    await user.type(screen.getByLabelText("Search build logs"), "-nomatch");
+    expect(screen.getByText(/No log lines match/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /reset log filter/i }));
+    expect(screen.getByText(/preview:1/)).toBeInTheDocument();
+
+    // Toggle line numbers
+    await user.click(screen.getByRole("button", { name: /toggle line numbers/i }));
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.getByText("4")).toBeInTheDocument();
+  });
 });

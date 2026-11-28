@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Ban,
@@ -488,14 +489,23 @@ export default function ProjectBuildHistory({
 
                 <div className="flex items-center gap-2 shrink-0">
                   {build.previewId && (
-                    <button
-                      type="button"
-                      onClick={() => onViewLogs?.(build.previewId)}
-                      className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <Terminal className="w-3.5 h-3.5 text-neutral-500" />
-                      Logs
-                    </button>
+                    <>
+                      <Link
+                        to={`/previews/${build.previewId}`}
+                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 text-neutral-500" />
+                        Details
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => onViewLogs?.(build.previewId)}
+                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Terminal className="w-3.5 h-3.5 text-neutral-500" />
+                        Logs
+                      </button>
+                    </>
                   )}
 
                   <button

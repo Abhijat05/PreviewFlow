@@ -319,5 +319,13 @@ describe("Dashboard Overview & Quick Actions (Phase 4A)", () => {
       "href",
       "/projects/proj_archived?tab=settings"
     );
+
+    // Active preview exposes Details link to /previews/:id and Copy URL button
+    await user.click(screen.getByRole("button", { name: /^all$/i }));
+    expect(screen.getByRole("link", { name: /^details$/i })).toHaveAttribute(
+      "href",
+      "/previews/prev_1"
+    );
+    expect(screen.getByRole("button", { name: /copy url for pr #7/i })).toBeInTheDocument();
   });
 });

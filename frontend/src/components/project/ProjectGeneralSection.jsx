@@ -11,15 +11,26 @@ const FRAMEWORK_OPTIONS = [
   { value: "dockerfile", label: "Dockerfile" }
 ];
 
+const DEFAULT_TTL_OPTIONS = [
+  { value: "", label: "Never expire automatically" },
+  { value: "24", label: "24 hours" },
+  { value: "72", label: "72 hours (3 days)" },
+  { value: "168", label: "168 hours (7 days)" }
+];
+
 export default function ProjectGeneralSection({ project, onUpdated, showToast }) {
   const [name, setName] = useState(project?.name || "");
   const [framework, setFramework] = useState(project?.framework || "");
+  const [defaultTtl, setDefaultTtl] = useState(
+    project?.defaultPreviewTtlHours ? String(project.defaultPreviewTtlHours) : ""
+  );
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setName(project?.name || "");
     setFramework(project?.framework || "");
-  }, [project?.id, project?.name, project?.framework]);
+    setDefaultTtl(project?.defaultPreviewTtlHours ? String(project.defaultPreviewTtlHours) : "");
+  }, [project?.id, project?.name, project?.framework, project?.defaultPreviewTtlHours]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -28,13 +39,19 @@ export default function ProjectGeneralSection({ project, onUpdated, showToast })
     const trimmedName = name.trim();
     const cleanName = trimmedName ? trimmedName.slice(0, 80) : null;
     const cleanFramework = framework || null;
+    const initialTtl = project?.defaultPreviewTtlHours ? String(project.defaultPreviewTtlHours) : "";
 
     setSaving(true);
     try {
-      const res = await api.patch(`/api/projects/${project.id}`, {
+      const payload = {
         name: cleanName,
         framework: cleanFramework
-      });
+      };
+      if (defaultTtl !== initialTtl) {
+        payload.defaultPreviewTtlHours = defaultTtl ? Number(defaultTtl) : null;
+      }
+
+      const res = await api.patch(`/api/projects/${project.id}`, payload);
       if (res.data?.project) {
         onUpdated?.(res.data.project);
       }
@@ -121,6 +138,31 @@ export default function ProjectGeneralSection({ project, onUpdated, showToast })
           </select>
           <p className="text-xs text-neutral-500">
             Controls how containers are built and started for future preview deployments.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="project-default-ttl"
+            className="block text-xs font-medium text-neutral-700"
+          >
+            Default Preview Expiration (TTL)
+          </label>
+          <select
+            id="project-default-ttl"
+            name="defaultPreviewTtlHours"
+            value={defaultTtl}
+            onChange={(e) => setDefaultTtl(e.target.value)}
+            className="w-full sm:max-w-sm px-3 py-2 text-sm bg-white border border-neutral-200 rounded-lg text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+          >
+            {DEFAULT_TTL_OPTIONS.map((opt) => (
+              <option key={opt.value || "never"} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-neutral-500">
+            Automatically schedule PR previews for container cleanup after this duration.
           </p>
         </div>
 

@@ -1,0 +1,292 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import PreviewDetails from "../pages/PreviewDetails.jsx";
+import api from "../api.js";
+
+const mockJoinPreview = vi.fn();
+const mockLeavePreview = vi.fn();
+let socketHandlers = {};
+
+vi.mock("../api.js", () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+    patch: vi.fn()
+  }
+}));
+
+vi.mock("../context/SocketContext.jsx", () => ({
+  useSocket: () => ({
+    socket: {
+      on: (event, cb) => {
+        socketHandlers[event] = cb;
+      },
+      off: vi.fn()
+    },
+    joinPreview: mockJoinPreview,
+    leavePreview: mockLeavePreview
+  })
+}));
+
+vi.mock("../context/AuthContext.jsx", () => ({
+  useAuth: () => ({
+    tier: "PRO",
+    token: "test-jwt"
+  })
+}));
+
+vi.mock("../components/MonitoringPanel.jsx", () => ({
+  default: ({ previewId, status }) => (
+    <div data-testid="mock-monitoring-panel">
+      Telemetry for {previewId} ({status})
+    </div>
+  )
+}));
+
+const samplePreview = {
+  id: "prev_4c",
+  projectId: "proj_1",
+  prNumber: 21,
+  status: "live",
+  url: "https://pr-21.previewflow.dev",
+  expiresAt: null,
+  buildStartedAt: "2026-11-28T10:00:00Z",
+  buildCompletedAt: "2026-11-28T10:00:22Z",
+  deployedCommitSha: "bbbbbbb2222222"
+};
+
+const sampleProject = {
+  id: "proj_1",
+  name: "Marketing Portal",
+  repoOwner: "octocat",
+  repoName: "portal",
+  framework: "nextjs",
+  isArchived: false
+};
+
+const sampleBuilds = [
+  {
+    id: "bld_2",
+    previewId: "prev_4c",
+    buildNumber: 2,
+    commitSha: "bbbbbbb2222222",
+    branch: "feat/banner",
+    status: "COMPLETED",
+    durationSec: 22,
+    logLineCount: 4
+  },
+  {
+    id: "bld_1",
+    previewId: "prev_4c",
+    buildNumber: 1,
+    commitSha: "aaaaaaa1111111",
+    branch: "feat/banner",
+    status: "FAILED",
+    durationSec: 12,
+    logLineCount: 2,
+    errorMessage: "Type error"
+  }
+];
+
+function renderPreviewPage() {
+  return render(
+    <MemoryRouter initialEntries={["/previews/prev_4c"]}>
+      <Routes>
+        <Route path="/previews/:id" element={<PreviewDetails />} />
+        <Route path="/projects/:id" element={<div>Project Workspace</div>} />
+        <Route path="/dashboard" element={<div>Dashboard Workspace</div>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe("PreviewDetails Workspace (Phase 4C)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    socketHandlers = {};
+    localStorage.setItem("token", "test-jwt");
+  });
+
+  it("renders loading skeleton and error recovery retry flow", async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+
+    api.get.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c") {
+        attempt += 1;
+        if (attempt === 1) {
+          return Promise.reject({ response: { data: { error: "Preview unavailable" } } });
+        }
+        return Promise.resolve({
+          data: {
+            preview: samplePreview,
+            project: sampleProject,
+            latestBuild: sampleBuilds[0],
+            builds: sampleBuilds
+          }
+        });
+      }
+      if (url === "/api/preview/prev_4c/logs") {
+        return Promise.resolve({ data: { logs: "> docker build\nReady in 22s" } });
+      }
+      if (url === "/api/previews/prev_4c/compare") {
+        return Promise.resolve({
+          data: {
+            builds: sampleBuilds,
+            baseBuild: sampleBuilds[1],
+            headBuild: sampleBuilds[0],
+            comparison: {
+              sameCommit: false,
+              statusChanged: true,
+              durationDeltaSec: 10,
+              logLineDelta: 2,
+              githubCompared: true,
+              totalCommits: 1,
+              htmlUrl: "https://github.com/octocat/portal/compare/aaaaaaa1111111...bbbbbbb2222222",
+              files: [
+                { filename: "src/Banner.jsx", status: "added", additions: 42, deletions: 0, changes: 42 }
+              ]
+            }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    const { container } = renderPreviewPage();
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+
+    await waitFor(() => {
+      expect(screen.getByText("Could not load preview deployment")).toBeInTheDocument();
+      expect(screen.getByText("Preview unavailable")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /^retry$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: /pr #21/i })).toBeInTheDocument();
+    });
+  });
+
+  it("supports URL copy/open, build progress, log filtering, expiration TTL, cleanup, and commit compare", async () => {
+    const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+      writable: true
+    });
+
+    api.get.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c") {
+        return Promise.resolve({
+          data: {
+            preview: samplePreview,
+            project: sampleProject,
+            latestBuild: sampleBuilds[0],
+            builds: sampleBuilds
+          }
+        });
+      }
+      if (url === "/api/preview/prev_4c/logs") {
+        return Promise.resolve({
+          data: {
+            logs: "> docker build -t web .\nWARN slow bundle\nnpm ERR! build error\nServer live"
+          }
+        });
+      }
+      if (url === "/api/previews/prev_4c/compare") {
+        return Promise.resolve({
+          data: {
+            builds: sampleBuilds,
+            baseBuild: sampleBuilds[1],
+            headBuild: sampleBuilds[0],
+            comparison: {
+              sameCommit: false,
+              statusChanged: true,
+              durationDeltaSec: 10,
+              logLineDelta: 2,
+              githubCompared: true,
+              totalCommits: 1,
+              htmlUrl: "https://github.com/octocat/portal/compare/aaaaaaa1111111...bbbbbbb2222222",
+              files: [
+                { filename: "src/Banner.jsx", status: "added", additions: 42, deletions: 0, changes: 42 }
+              ]
+            }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.patch.mockResolvedValue({
+      data: {
+        ok: true,
+        preview: { ...samplePreview, expiresAt: new Date(Date.now() + 24 * 3600_000).toISOString() }
+      }
+    });
+
+    api.post.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c/cleanup") {
+        return Promise.resolve({
+          data: {
+            ok: true,
+            preview: { ...samplePreview, status: "deleted", url: null, expiresAt: null }
+          }
+        });
+      }
+      return Promise.resolve({ data: { ok: true } });
+    });
+
+    renderPreviewPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("https://pr-21.previewflow.dev")).toBeInTheDocument();
+    });
+
+    // URL Copy & Open preview
+    await user.click(screen.getByRole("button", { name: /copy url/i }));
+    expect(writeTextMock).toHaveBeenCalledWith("https://pr-21.previewflow.dev");
+    expect(screen.getByRole("link", { name: /open preview/i })).toHaveAttribute(
+      "href",
+      "https://pr-21.previewflow.dev"
+    );
+
+    // 5-stage progress + commit compare file diff + telemetry rendered
+    expect(screen.getByText("Deployment Progress")).toBeInTheDocument();
+    expect(screen.getByText("Building Image")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("src/Banner.jsx")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("mock-monitoring-panel")).toHaveTextContent("prev_4c");
+
+    // Log search inside embedded Logs viewer
+    await user.type(screen.getByLabelText("Search build logs"), "Server live");
+    expect(screen.getByText("1 match")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /clear log search/i }));
+
+    // Expiration TTL update
+    await user.click(screen.getByRole("button", { name: "24h" }));
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/previews/prev_4c/expiration", { ttlHours: 24 });
+    });
+
+    // Redeploy button
+    await user.click(screen.getByRole("button", { name: /^redeploy$/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/preview/prev_4c/rebuild", {});
+    });
+
+    // Manual cleanup confirmation
+    await user.click(screen.getByRole("button", { name: /clean up now/i }));
+    await user.click(screen.getByRole("button", { name: /confirm clean up/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/previews/prev_4c/cleanup", {
+        reason: "Manual preview cleanup"
+      });
+    });
+  });
+});

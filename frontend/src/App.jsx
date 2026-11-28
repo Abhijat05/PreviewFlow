@@ -8,6 +8,7 @@ import { useAuth } from "./context/AuthContext.jsx";
 // Route-level code-splitting with React.lazy
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
 const ProjectDetails = lazy(() => import("./pages/ProjectDetails.jsx"));
+const PreviewDetails = lazy(() => import("./pages/PreviewDetails.jsx"));
 const ConnectRepo = lazy(() => import("./pages/ConnectRepo.jsx"));
 const Logs = lazy(() => import("./pages/Logs.jsx"));
 const Pricing = lazy(() => import("./pages/Pricing.jsx"));
@@ -90,6 +91,16 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <PreviewMetrics />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Preview Deployment Details */}
+        <Route
+          path="/previews/:id"
+          element={
+            <ProtectedRoute>
+              <PreviewDetails />
             </ProtectedRoute>
           }
         />
