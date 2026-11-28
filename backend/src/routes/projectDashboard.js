@@ -309,7 +309,7 @@ router.get("/dashboard/overview", requireAuth, async (req, res) => {
             .catch(() => [])
         : [];
 
-    const [totalBuildsDb, completedDb, failedDb, auditEntries] = await Promise.all([
+    const [totalBuildsDb, completedDb, failedDb, auditEntries, unreadNotifications, recentNotifications] = await Promise.all([
       typeof prisma.build?.count === "function"
         ? prisma.build.count({ where: { preview: { project: accessibleWhere } } }).catch(() => null)
         : Promise.resolve(null),
@@ -329,6 +329,18 @@ router.get("/dashboard/overview", requireAuth, async (req, res) => {
               where: { actorUserId: userId },
               orderBy: { createdAt: "desc" },
               take: 15
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      typeof prisma.notification?.count === "function"
+        ? prisma.notification.count({ where: { userId, isRead: false } }).catch(() => 0)
+        : Promise.resolve(0),
+      typeof prisma.notification?.findMany === "function"
+        ? prisma.notification
+            .findMany({
+              where: { userId },
+              orderBy: { createdAt: "desc" },
+              take: 20
             })
             .catch(() => [])
         : Promise.resolve([])
@@ -365,7 +377,10 @@ router.get("/dashboard/overview", requireAuth, async (req, res) => {
       projects: safeProjects,
       stats,
       recentBuilds: formattedBuilds,
-      activity
+      activity,
+      notifications: recentNotifications || [],
+      unreadNotificationCount:
+        typeof unreadNotifications === "number" ? unreadNotifications : 0
     });
   } catch (err) {
     logger.error("Failed to load dashboard overview", { err });
