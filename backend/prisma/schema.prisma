@@ -47,15 +47,40 @@ enum AnnotationTag {
   ROLLBACK
 }
 
+enum ProjectRole {
+  OWNER
+  ADMIN
+  DEVELOPER
+  VIEWER
+}
+
+enum MemberStatus {
+  ACTIVE
+  PENDING
+}
+
+enum NotificationType {
+  BUILD_SUCCEEDED
+  BUILD_FAILED
+  MEMBER_INVITED
+  MEMBER_JOINED
+  PREVIEW_EXPIRED
+}
+
 model User {
-  id          String    @id @default(cuid())
-  githubId    String    @unique
-  name        String?
-  email       String?   @unique
-  avatarUrl   String?
-  accessToken String?
-  projects    Project[] @relation("UserProjects")
-  tier        UserTier  @default(FREE)
+  id             String          @id @default(cuid())
+  githubId       String          @unique
+  githubUsername String?
+  name           String?
+  email          String?         @unique
+  avatarUrl      String?
+  accessToken    String?
+  projects       Project[]       @relation("UserProjects")
+  memberships    ProjectMember[] @relation("UserMemberships")
+  notifications  Notification[]  @relation("UserNotifications")
+  tier           UserTier        @default(FREE)
+
+  @@index([githubUsername])
 }
 
 model Project {
@@ -78,12 +103,15 @@ model Project {
   outputDirectory        String?
   startCommand           String?
   webhookSecret          String
-  accessToken       String?
-  webhookId         String?
-  allowForkBuilds   Boolean           @default(false)
-  previews          Preview[]         @relation("ProjectPreviews")
-  webhookDeliveries WebhookDelivery[] @relation("ProjectWebhookDeliveries")
-  envVars           ProjectEnvVar[]   @relation("ProjectEnvVars")
+  accessToken            String?
+  webhookId              String?
+  allowForkBuilds        Boolean           @default(false)
+  enableGithubStatusSync Boolean           @default(true)
+  enableGithubPrComments Boolean           @default(true)
+  previews               Preview[]         @relation("ProjectPreviews")
+  webhookDeliveries      WebhookDelivery[] @relation("ProjectWebhookDeliveries")
+  envVars                ProjectEnvVar[]   @relation("ProjectEnvVars")
+  members                ProjectMember[]   @relation("ProjectMembers")
 
   @@index([userId])
   @@index([userId, isArchived])
@@ -122,12 +150,14 @@ model Preview {
   expiresAt        DateTime?
   metrics          PreviewMetric[]
 
-  activeBuildId     String?
-  activeBuild       Build?           @relation("ActivePreviewBuild", fields: [activeBuildId], references: [id], onDelete: SetNull)
-  latestBuildId     String?
-  desiredCommitSha  String?
-  deployedCommitSha String?
-  builds            Build[]                @relation("PreviewBuildHistory")
+  activeBuildId      String?
+  activeBuild        Build?                 @relation("ActivePreviewBuild", fields: [activeBuildId], references: [id], onDelete: SetNull)
+  latestBuildId      String?
+  desiredCommitSha   String?
+  deployedCommitSha  String?
+  githubDeploymentId String?
+  githubCommentId    String?
+  builds             Build[]                @relation("PreviewBuildHistory")
   portAllocations   PortAllocation[]       @relation("PreviewPortAllocations")
   annotations       DeploymentAnnotation[] @relation("PreviewAnnotations")
 
@@ -257,4 +287,44 @@ model DeploymentAnnotation {
 
   @@index([previewId, createdAt])
   @@index([buildId])
+}
+
+model ProjectMember {
+  id              String       @id @default(cuid())
+  projectId       String
+  project         Project      @relation("ProjectMembers", fields: [projectId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?        @relation("UserMemberships", fields: [userId], references: [id], onDelete: Cascade)
+  invitedHandle   String?
+  invitedEmail    String?
+  invitedByUserId String?
+  role            ProjectRole  @default(DEVELOPER)
+  status          MemberStatus @default(PENDING)
+  createdAt       DateTime     @default(now())
+  acceptedAt      DateTime?
+
+  @@unique([projectId, userId])
+  @@index([projectId, status])
+  @@index([invitedHandle])
+  @@index([invitedEmail])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  previewId String?
+  buildId   String?
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  metadata  Json?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([projectId])
 }

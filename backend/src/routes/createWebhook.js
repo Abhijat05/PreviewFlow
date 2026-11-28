@@ -5,6 +5,7 @@ import { getTierLimits } from "../middleware/tierLimits.js";
 import { prisma } from "../db.js";
 import { decryptSecret } from "../services/cryptoService.js";
 import { registerProjectWebhook } from "../services/githubRepoService.js";
+import { hasMinimumRole, resolveProjectRole } from "../services/projectAccessService.js";
 import { isValidRepoCoordinates } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 import { recordHttpAudit } from "../services/auditService.js";
@@ -32,8 +33,14 @@ export async function handleCreateWebhook(req, res) {
     }
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project || (user?.id && project.userId !== user.id)) {
+    if (!project) {
       return res.status(404).json({ error: "project_not_found" });
+    }
+    if (user?.id) {
+      const role = await resolveProjectRole(user.id, project);
+      if (!hasMinimumRole(role, "ADMIN")) {
+        return res.status(404).json({ error: "project_not_found" });
+      }
     }
 
     if (!isValidRepoCoordinates(project.repoOwner, project.repoName)) {

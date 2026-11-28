@@ -31,7 +31,7 @@ function buildGithubHeaders(accessToken) {
   };
 }
 
-function buildRepoApiPath(repoOwner, repoName) {
+export function buildRepoApiPath(repoOwner, repoName) {
   if (!isValidRepoCoordinates(repoOwner, repoName)) {
     const err = new Error("Invalid repository coordinates");
     err.code = "INVALID_REPO_COORDINATES";

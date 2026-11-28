@@ -44,6 +44,7 @@ import {
 import { startStatsWorker } from "./services/statsWorker.js";
 import previewMetricsRoutes from "./routes/previewMetrics.js";
 import previewsRoutes from "./routes/previews.js";
+import notificationsRoutes from "./routes/notifications.js";
 import devSim from "./routes/devSimulate.js"; // Development simulation routes
 import { startPeriodicDiskCleanup } from "./services/repoService.js";
 import { startPeriodicDockerCleanup } from "./services/dockerService.js";
@@ -230,6 +231,7 @@ app.use("/api", auditLogsRoutes);
 app.use("/api/user", userRoute);
 app.use("/api/previews", previewMetricsRoutes);
 app.use("/api/previews", previewsRoutes);
+app.use("/api/notifications", notificationsRoutes);
 app.use("/api/account", accountTier);
 
 app.use("/webhooks/github", webhookRateLimiter);

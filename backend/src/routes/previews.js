@@ -7,6 +7,10 @@ import { closeOrDeletePreview } from "../services/buildOrchestrator.js";
 import { parseExpirationInput } from "../services/previewExpirationService.js";
 import { compareRepoCommits } from "../services/githubRepoService.js";
 import { recordHttpAudit } from "../services/auditService.js";
+import {
+  hasMinimumRole,
+  loadAuthorizedPreview as loadAuthorizedPreviewWithRole
+} from "../services/projectAccessService.js";
 import { normalizeAnnotationTag } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
 
@@ -98,29 +102,11 @@ function isRealCommitSha(sha) {
   return /^[0-9a-fA-F]{6,64}$/.test(trimmed);
 }
 
-async function loadAuthorizedPreview(req, res) {
-  const previewId = req.params?.id;
-  if (!previewId) {
-    res.status(400).json({ error: "missing_preview_id" });
-    return null;
-  }
-
-  const preview = await prisma.preview.findUnique({
-    where: { id: previewId },
-    include: { project: true }
-  });
-
-  if (!preview || !preview.project) {
-    res.status(404).json({ error: "preview_not_found" });
-    return null;
-  }
-
-  if (preview.project.userId !== req.auth?.userId) {
-    res.status(403).json({ error: "forbidden" });
-    return null;
-  }
-
-  return preview;
+async function loadAuthorizedPreview(req, res, minRole = "VIEWER") {
+  const result = await loadAuthorizedPreviewWithRole(req, res, { minRole });
+  if (!result) return null;
+  req._previewRole = result.role;
+  return result.preview;
 }
 
 /**
@@ -167,7 +153,10 @@ export async function handleGetPreviewDetails(req, res) {
 
     return res.json({
       preview: formatPreviewDto(preview),
-      project: serializeProjectSafe(preview.project),
+      project: serializeProjectSafe({
+        ...preview.project,
+        currentUserRole: req._previewRole || "OWNER"
+      }),
       activeBuild,
       latestBuild,
       builds,
@@ -186,7 +175,7 @@ export async function handleGetPreviewDetails(req, res) {
  */
 export async function handleUpdatePreviewExpiration(req, res) {
   try {
-    const preview = await loadAuthorizedPreview(req, res);
+    const preview = await loadAuthorizedPreview(req, res, "DEVELOPER");
     if (!preview) return;
 
     const parsed = parseExpirationInput(req.body || {});
@@ -226,7 +215,7 @@ export async function handleUpdatePreviewExpiration(req, res) {
  */
 export async function handleCleanupPreview(req, res) {
   try {
-    const preview = await loadAuthorizedPreview(req, res);
+    const preview = await loadAuthorizedPreview(req, res, "DEVELOPER");
     if (!preview) return;
 
     const closer = getPreviewCloser();
@@ -422,7 +411,7 @@ export async function handleListPreviewAnnotations(req, res) {
  */
 export async function handleCreatePreviewAnnotation(req, res) {
   try {
-    const preview = await loadAuthorizedPreview(req, res);
+    const preview = await loadAuthorizedPreview(req, res, "DEVELOPER");
     if (!preview) return;
 
     const rawBody = typeof req.body?.body === "string" ? req.body.body.trim() : "";
@@ -499,6 +488,12 @@ export async function handleDeletePreviewAnnotation(req, res) {
     });
     if (!existing || existing.previewId !== preview.id) {
       return res.status(404).json({ error: "annotation_not_found" });
+    }
+    if (
+      existing.authorUserId !== req.auth.userId &&
+      !hasMinimumRole(req._previewRole, "ADMIN")
+    ) {
+      return res.status(403).json({ error: "forbidden" });
     }
 
     await prisma.deploymentAnnotation.delete({

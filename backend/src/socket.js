@@ -6,6 +6,7 @@ import { recordAuditEvent } from "./services/auditService.js";
 import { incActiveSockets, decActiveSockets } from "./services/metricsService.js";
 import { verifyAuthToken } from "./utils/jwtHelper.js";
 import { resolveAllowedOrigins, createCorsOriginCallback } from "./utils/networkConfig.js";
+import { hasMinimumRole, resolveProjectRole } from "./services/projectAccessService.js";
 
 let io;
 const AUTH_TIMEOUT_MS = Number(process.env.SOCKET_AUTH_TIMEOUT_MS) || 5000;
@@ -116,7 +117,8 @@ export function initSocket(server) {
             return socket.disconnect();
           }
 
-          if (preview.project.userId !== payload.userId) {
+          const role = await resolveProjectRole(payload.userId, preview.project);
+          if (!hasMinimumRole(role, "VIEWER")) {
             void recordAuditEvent({
               actorUserId: payload.userId,
               action: "SOCKET_ROOM_DENIED",

@@ -11,6 +11,7 @@ import {
 } from "../services/buildOrchestrator.js";
 import { getBuildHistory } from "../services/buildQueueService.js";
 import { enforceBuildQuota } from "../services/quotaService.js";
+import { hasMinimumRole, resolveProjectRole } from "../services/projectAccessService.js";
 import { logger } from "../utils/logger.js";
 import { recordHttpAudit } from "../services/auditService.js";
 
@@ -56,7 +57,8 @@ export async function handleRebuildPreview(req, res) {
     });
 
     if (!preview) return res.status(404).json({ error: "Preview not found" });
-    if (preview.project.userId !== userId) {
+    const role = await resolveProjectRole(userId, preview.project);
+    if (!hasMinimumRole(role, "DEVELOPER")) {
       return res.status(403).json({ error: "Not allowed" });
     }
 
@@ -186,7 +188,8 @@ export async function handleCancelPreviewBuild(req, res) {
     });
 
     if (!preview) return res.status(404).json({ error: "Preview not found" });
-    if (preview.project.userId !== userId) {
+    const role = await resolveProjectRole(userId, preview.project);
+    if (!hasMinimumRole(role, "DEVELOPER")) {
       return res.status(403).json({ error: "Not allowed" });
     }
 
@@ -227,7 +230,8 @@ export async function handleDeletePreview(req, res) {
     });
 
     if (!preview) return res.status(404).json({ error: "Preview not found" });
-    if (preview.project.userId !== userId) {
+    const role = await resolveProjectRole(userId, preview.project);
+    if (!hasMinimumRole(role, "DEVELOPER")) {
       return res.status(403).json({ error: "Not allowed" });
     }
 
@@ -276,7 +280,8 @@ export async function handleGetPreviewBuilds(req, res) {
     });
 
     if (!preview) return res.status(404).json({ error: "Preview not found" });
-    if (preview.project.userId !== userId) {
+    const role = await resolveProjectRole(userId, preview.project);
+    if (!hasMinimumRole(role, "VIEWER")) {
       return res.status(403).json({ error: "Not allowed" });
     }
 

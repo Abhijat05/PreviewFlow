@@ -13,6 +13,8 @@ import { recordAuditEvent } from "./auditService.js";
 import { recordBuildMetric } from "./metricsService.js";
 import { defaultAlertManager } from "./alertService.js";
 import { computeExpirationDate } from "../utils/validation.js";
+import { notifyProjectStakeholders } from "./notificationService.js";
+import { syncGithubPrDeploymentStatus } from "./githubPrSyncService.js";
 
 /**
  * In-process registry of running build AbortControllers keyed by buildId.
@@ -382,6 +384,14 @@ export async function executeBuildJob(
           stage: "cloning"
         });
 
+        void syncGithubPrDeploymentStatus({
+          project,
+          preview: previewContext,
+          build: job,
+          state: "pending",
+          client
+        }).catch(() => {});
+
         // Stage 1: Clone repository pinned to exact commitSha
         repoPath = await cloner({
           repoOwner: project.repoOwner,
@@ -531,6 +541,37 @@ export async function executeBuildJob(
           containerName: builtContainerName
         });
 
+        const roundedDuration = Math.round(durationSeconds * 10) / 10;
+        const projLabel = project.name || project.repoName || "project";
+        const shortSha = job.commitSha ? String(job.commitSha).slice(0, 7) : "head";
+
+        void notifyProjectStakeholders({
+          project,
+          previewId: previewContext.id,
+          buildId: job.id,
+          type: "BUILD_SUCCEEDED",
+          title: `Preview ready: ${projLabel} PR #${previewContext.prNumber}`,
+          message: `Build #${job.buildNumber} (${shortSha}) deployed live in ${roundedDuration}s.`,
+          link: `/previews/${previewContext.id}`,
+          metadata: {
+            prNumber: previewContext.prNumber,
+            buildNumber: job.buildNumber,
+            commitSha: job.commitSha,
+            url: buildResult.url
+          },
+          client
+        }).catch(() => {});
+
+        void syncGithubPrDeploymentStatus({
+          project,
+          preview: { ...previewContext, buildNumber: job.buildNumber },
+          build: job,
+          state: "success",
+          url: buildResult.url,
+          durationSeconds: roundedDuration,
+          client
+        }).catch(() => {});
+
         return {
           status: "COMPLETED",
           url: buildResult.url,
@@ -653,6 +694,37 @@ export async function executeBuildJob(
             stage: "failed",
             error: err?.message || "Build failed"
           });
+
+          const failProject = previewContext?.project;
+          if (failProject) {
+            const failLabel = failProject.name || failProject.repoName || "project";
+            const failSha = job.commitSha ? String(job.commitSha).slice(0, 7) : "head";
+            void notifyProjectStakeholders({
+              project: failProject,
+              previewId: latestPreview.id,
+              buildId: job.id,
+              type: "BUILD_FAILED",
+              title: `Build failed: ${failLabel} PR #${latestPreview.prNumber}`,
+              message: `Build #${job.buildNumber} (${failSha}) failed: ${String(err?.message || "Build failed").slice(0, 140)}`,
+              link: `/previews/${latestPreview.id}`,
+              metadata: {
+                prNumber: latestPreview.prNumber,
+                buildNumber: job.buildNumber,
+                commitSha: job.commitSha
+              },
+              client
+            }).catch(() => {});
+
+            void syncGithubPrDeploymentStatus({
+              project: failProject,
+              preview: latestPreview,
+              build: job,
+              state: "failure",
+              durationSeconds,
+              errorMessage: err?.message || "Build failed",
+              client
+            }).catch(() => {});
+          }
         }
 
         throw err;

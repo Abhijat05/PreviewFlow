@@ -22,6 +22,13 @@ import {
 import { enforceBuildQuota } from "../services/quotaService.js";
 import { triggerBuild, closeOrDeletePreview } from "../services/buildOrchestrator.js";
 import { recordHttpAudit } from "../services/auditService.js";
+import { createNotification } from "../services/notificationService.js";
+import {
+  ASSIGNABLE_PROJECT_ROLES,
+  hasMinimumRole,
+  loadAuthorizedProject as loadAuthorizedProjectWithRole,
+  normalizeProjectRole
+} from "../services/projectAccessService.js";
 import {
   BUILD_PRESETS,
   validateEnvVarKey,
@@ -70,37 +77,35 @@ export function resetProjectPreviewCloser() {
 
 function toSafeProject(project) {
   if (!project || typeof project !== "object") return project;
-  const { envVars: _envVars, ...rest } = project;
-  return serializeProjectSafe(rest);
+  const { envVars: _envVars, _currentUserRole, ...rest } = project;
+  return serializeProjectSafe({
+    ...rest,
+    ...(typeof _currentUserRole === "string" ? { currentUserRole: _currentUserRole } : {})
+  });
 }
 
 /**
- * Loads a project by `:id` and enforces tenant ownership, sending 400/403/404 and returning null on failure.
+ * Loads a project by `:id` and enforces project RBAC, sending 400/403/404 and returning null on failure.
  */
-async function loadAuthorizedProject(req, res, include = undefined) {
-  const projectId = req.params?.id;
-  if (!projectId || typeof projectId !== "string") {
-    res.status(400).json({ error: "missing_project_id" });
-    return null;
+async function loadAuthorizedProject(req, res, includeOrOptions = undefined) {
+  let include;
+  let minRole = "VIEWER";
+  if (includeOrOptions && typeof includeOrOptions === "object") {
+    if (
+      Object.prototype.hasOwnProperty.call(includeOrOptions, "minRole") ||
+      Object.prototype.hasOwnProperty.call(includeOrOptions, "include")
+    ) {
+      minRole = includeOrOptions.minRole || "VIEWER";
+      include = includeOrOptions.include;
+    } else {
+      include = includeOrOptions;
+    }
   }
 
-  const query = { where: { id: projectId } };
-  if (include) {
-    query.include = include;
-  }
-
-  const project = await prisma.project.findUnique(query);
-  if (!project) {
-    res.status(404).json({ error: "project_not_found" });
-    return null;
-  }
-
-  if (project.userId !== req.auth?.userId) {
-    res.status(403).json({ error: "forbidden" });
-    return null;
-  }
-
-  return project;
+  const result = await loadAuthorizedProjectWithRole(req, res, { minRole, include });
+  if (!result) return null;
+  result.project._currentUserRole = result.role;
+  return result.project;
 }
 
 /**
@@ -187,6 +192,14 @@ function validateAndBuildProjectPatch(body = {}) {
 
   if (Object.prototype.hasOwnProperty.call(body, "allowForkBuilds")) {
     data.allowForkBuilds = Boolean(body.allowForkBuilds);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "enableGithubStatusSync")) {
+    data.enableGithubStatusSync = Boolean(body.enableGithubStatusSync);
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "enableGithubPrComments")) {
+    data.enableGithubPrComments = Boolean(body.enableGithubPrComments);
   }
 
   if (Object.prototype.hasOwnProperty.call(body, "defaultPreviewTtlHours")) {
@@ -458,7 +471,7 @@ export async function handleDetectProjectBuildConfig(req, res) {
  */
 export async function handlePatchProject(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
 
     const { error, message, data } = validateAndBuildProjectPatch(req.body || {});
@@ -493,7 +506,10 @@ export async function handlePatchProject(req, res) {
  */
 export async function handleArchiveProject(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res, { previews: true });
+    const project = await loadAuthorizedProject(req, res, {
+      minRole: "OWNER",
+      include: { previews: true }
+    });
     if (!project) return;
 
     const closedPreviewsCount = await closeActiveProjectPreviews(
@@ -534,7 +550,7 @@ export async function handleArchiveProject(req, res) {
  */
 export async function handleUnarchiveProject(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "OWNER" });
     if (!project) return;
 
     if (!project.isArchived) {
@@ -589,7 +605,10 @@ export async function handleUnarchiveProject(req, res) {
  */
 export async function handleDeleteProject(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res, { previews: true });
+    const project = await loadAuthorizedProject(req, res, {
+      minRole: "OWNER",
+      include: { previews: true }
+    });
     if (!project) return;
 
     const confirmRepo =
@@ -664,7 +683,7 @@ export async function handleListProjectEnv(req, res) {
  */
 export async function handleUpsertProjectEnv(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
 
     const keyCheck = validateEnvVarKey(req.body?.key);
@@ -745,7 +764,7 @@ export async function handleUpsertProjectEnv(req, res) {
  */
 export async function handleUpdateProjectEnv(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
 
     const envRow = await loadAuthorizedEnvVar(req, res, project);
@@ -813,7 +832,7 @@ export async function handleUpdateProjectEnv(req, res) {
  */
 export async function handleDeleteProjectEnv(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
 
     const envRow = await loadAuthorizedEnvVar(req, res, project);
@@ -846,7 +865,7 @@ export async function handleDeleteProjectEnv(req, res) {
  */
 export async function handleRevealProjectEnv(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
 
     const envRow = await loadAuthorizedEnvVar(req, res, project);
@@ -935,7 +954,7 @@ export async function handleGetGithubBranches(req, res) {
 export async function handleSyncProjectWebhook(req, res) {
   let projectId = req.params?.id || null;
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
     projectId = project.id;
 
@@ -1013,7 +1032,7 @@ export async function handleSyncProjectWebhook(req, res) {
  */
 export async function handleDeleteProjectWebhook(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
     if (!project) return;
 
     const ghToken = resolveGithubToken(project, req);
@@ -1092,7 +1111,7 @@ export async function handleGetProjectBuilds(req, res) {
  */
 export async function handleRedeployProjectBuild(req, res) {
   try {
-    const project = await loadAuthorizedProject(req, res);
+    const project = await loadAuthorizedProject(req, res, { minRole: "DEVELOPER" });
     if (!project) return;
 
     if (project.isArchived) {
@@ -1181,6 +1200,311 @@ export async function handleRedeployProjectBuild(req, res) {
   }
 }
 
+function formatMemberDto(member) {
+  if (!member || typeof member !== "object") return null;
+  return {
+    id: member.id,
+    projectId: member.projectId,
+    userId: member.userId || null,
+    invitedHandle: member.invitedHandle || null,
+    invitedEmail: member.invitedEmail || null,
+    role: member.role,
+    status: member.status,
+    isOwner: Boolean(member.isOwner),
+    createdAt: member.createdAt || null,
+    acceptedAt: member.acceptedAt || null,
+    user: member.user
+      ? {
+          id: member.user.id,
+          name: member.user.name || null,
+          githubUsername: member.user.githubUsername || null,
+          email: member.user.email || null,
+          avatarUrl: member.user.avatarUrl || null
+        }
+      : null
+  };
+}
+
+/**
+ * GET /api/projects/:id/members
+ */
+export async function handleListProjectMembers(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "VIEWER" });
+    if (!project) return;
+
+    const ownerUser =
+      project.user ||
+      (await prisma.user
+        .findUnique({
+          where: { id: project.userId },
+          select: { id: true, name: true, githubUsername: true, email: true, avatarUrl: true }
+        })
+        .catch(() => null));
+
+    const rawMembers =
+      typeof prisma.projectMember?.findMany === "function"
+        ? (await prisma.projectMember.findMany({
+            where: { projectId: project.id },
+            include: {
+              user: {
+                select: { id: true, name: true, githubUsername: true, email: true, avatarUrl: true }
+              }
+            },
+            orderBy: { createdAt: "asc" }
+          })) || []
+        : [];
+
+    const members = [
+      formatMemberDto({
+        id: `owner_${project.userId}`,
+        projectId: project.id,
+        userId: project.userId,
+        invitedHandle: ownerUser?.githubUsername || null,
+        invitedEmail: ownerUser?.email || null,
+        role: "OWNER",
+        status: "ACTIVE",
+        isOwner: true,
+        user: ownerUser
+      }),
+      ...rawMembers
+        .filter((m) => m.userId !== project.userId)
+        .map(formatMemberDto)
+    ].filter(Boolean);
+
+    return res.json({
+      currentUserRole: project._currentUserRole || "OWNER",
+      members
+    });
+  } catch (err) {
+    logger.error("Failed to list project members", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_list_members" });
+  }
+}
+
+/**
+ * POST /api/projects/:id/members
+ */
+export async function handleAddProjectMember(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const rawIdentifier =
+      typeof req.body?.identifier === "string"
+        ? req.body.identifier
+        : typeof req.body?.handleOrEmail === "string"
+          ? req.body.handleOrEmail
+          : "";
+    const trimmed = rawIdentifier.trim().replace(/^@/, "");
+    if (!trimmed || trimmed.length > 120) {
+      return res.status(400).json({
+        error: "invalid_member_identifier",
+        message: "Provide a valid GitHub username or email address."
+      });
+    }
+
+    const isEmail = trimmed.includes("@");
+    const normalizedIdentifier = trimmed.toLowerCase();
+    const requestedRole = normalizeProjectRole(req.body?.role || "DEVELOPER");
+    if (!requestedRole || !ASSIGNABLE_PROJECT_ROLES.has(requestedRole)) {
+      return res.status(400).json({ error: "invalid_role", message: "Role must be VIEWER, DEVELOPER, or ADMIN." });
+    }
+
+    if (requestedRole === "ADMIN" && project._currentUserRole !== "OWNER") {
+      return res.status(403).json({
+        error: "forbidden",
+        message: "Only project owners can assign the ADMIN role."
+      });
+    }
+
+    const matchedUser =
+      typeof prisma.user?.findFirst === "function"
+        ? await prisma.user
+            .findFirst({
+              where: isEmail
+                ? { email: { equals: normalizedIdentifier, mode: "insensitive" } }
+                : { githubUsername: { equals: normalizedIdentifier, mode: "insensitive" } }
+            })
+            .catch(() => null)
+        : null;
+
+    if (matchedUser?.id === project.userId) {
+      return res.status(409).json({
+        error: "already_project_owner",
+        message: "This user is already the project owner."
+      });
+    }
+
+    const existingMember =
+      typeof prisma.projectMember?.findFirst === "function"
+        ? await prisma.projectMember
+            .findFirst({
+              where: matchedUser?.id
+                ? { projectId: project.id, userId: matchedUser.id }
+                : isEmail
+                  ? { projectId: project.id, invitedEmail: normalizedIdentifier }
+                  : { projectId: project.id, invitedHandle: normalizedIdentifier }
+            })
+            .catch(() => null)
+        : null;
+
+    if (existingMember) {
+      return res.status(409).json({
+        error: "member_already_exists",
+        message: "User or invitation is already listed on this project."
+      });
+    }
+
+    const created = await prisma.projectMember.create({
+      data: {
+        projectId: project.id,
+        userId: matchedUser?.id || null,
+        invitedHandle: matchedUser?.githubUsername || (!isEmail ? normalizedIdentifier : null),
+        invitedEmail: matchedUser?.email || (isEmail ? normalizedIdentifier : null),
+        invitedByUserId: req.auth.userId,
+        role: requestedRole,
+        status: matchedUser ? "ACTIVE" : "PENDING",
+        acceptedAt: matchedUser ? new Date() : null
+      },
+      include: {
+        user: {
+          select: { id: true, name: true, githubUsername: true, email: true, avatarUrl: true }
+        }
+      }
+    });
+
+    const projectLabel = project.name || project.repoName || "project";
+    if (matchedUser?.id) {
+      void createNotification({
+        userId: matchedUser.id,
+        projectId: project.id,
+        type: "MEMBER_INVITED",
+        title: `Added to ${projectLabel}`,
+        message: `You now have ${requestedRole} access on ${project.repoOwner}/${project.repoName}.`,
+        link: `/projects/${project.id}`
+      }).catch(() => {});
+    }
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_MEMBER_ADDED",
+      resourceType: "ProjectMember",
+      resourceId: created.id,
+      status: "SUCCESS",
+      metadata: {
+        projectId: project.id,
+        target: normalizedIdentifier,
+        role: requestedRole,
+        status: created.status
+      }
+    });
+
+    return res.status(201).json({ member: formatMemberDto(created) });
+  } catch (err) {
+    logger.error("Failed to add project member", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_add_member" });
+  }
+}
+
+/**
+ * PATCH /api/projects/:id/members/:memberId
+ */
+export async function handleUpdateProjectMember(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "ADMIN" });
+    if (!project) return;
+
+    const memberId = req.params?.memberId;
+    const existing = await prisma.projectMember.findUnique({ where: { id: memberId } });
+    if (!existing || existing.projectId !== project.id) {
+      return res.status(404).json({ error: "member_not_found" });
+    }
+
+    const nextRole = normalizeProjectRole(req.body?.role);
+    if (!nextRole) {
+      return res.status(400).json({ error: "invalid_role" });
+    }
+
+    if (
+      (existing.role === "ADMIN" || nextRole === "ADMIN") &&
+      project._currentUserRole !== "OWNER"
+    ) {
+      return res.status(403).json({
+        error: "forbidden",
+        message: "Only project owners can grant or modify ADMIN access."
+      });
+    }
+
+    const updated = await prisma.projectMember.update({
+      where: { id: existing.id },
+      data: { role: nextRole },
+      include: {
+        user: {
+          select: { id: true, name: true, githubUsername: true, email: true, avatarUrl: true }
+        }
+      }
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_MEMBER_ROLE_UPDATED",
+      resourceType: "ProjectMember",
+      resourceId: existing.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, previousRole: existing.role, nextRole }
+    });
+
+    return res.json({ member: formatMemberDto(updated) });
+  } catch (err) {
+    logger.error("Failed to update project member", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_update_member" });
+  }
+}
+
+/**
+ * DELETE /api/projects/:id/members/:memberId
+ */
+export async function handleRemoveProjectMember(req, res) {
+  try {
+    const project = await loadAuthorizedProject(req, res, { minRole: "VIEWER" });
+    if (!project) return;
+
+    const memberId = req.params?.memberId;
+    const existing = await prisma.projectMember.findUnique({ where: { id: memberId } });
+    if (!existing || existing.projectId !== project.id) {
+      return res.status(404).json({ error: "member_not_found" });
+    }
+
+    const isSelfLeave = Boolean(existing.userId && existing.userId === req.auth.userId);
+    if (!isSelfLeave && !hasMinimumRole(project._currentUserRole, "ADMIN")) {
+      return res.status(403).json({ error: "forbidden" });
+    }
+    if (existing.role === "ADMIN" && !isSelfLeave && project._currentUserRole !== "OWNER") {
+      return res.status(403).json({
+        error: "forbidden",
+        message: "Only project owners can remove ADMIN members."
+      });
+    }
+
+    await prisma.projectMember.delete({ where: { id: existing.id } });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PROJECT_MEMBER_REMOVED",
+      resourceType: "ProjectMember",
+      resourceId: existing.id,
+      status: "SUCCESS",
+      metadata: { projectId: project.id, selfLeave: isSelfLeave }
+    });
+
+    return res.json({ removed: true, id: existing.id });
+  } catch (err) {
+    logger.error("Failed to remove project member", { projectId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_remove_member" });
+  }
+}
+
 router.get("/", requireAuth, handleListProjects);
 router.get("/presets", requireAuth, handleGetBuildPresets);
 router.get("/:id", requireAuth, handleGetProject);
@@ -1199,5 +1523,9 @@ router.post("/:id/webhook/sync", requireAuth, handleSyncProjectWebhook);
 router.delete("/:id/webhook", requireAuth, handleDeleteProjectWebhook);
 router.get("/:id/builds", requireAuth, handleGetProjectBuilds);
 router.post("/:id/builds/:buildId/redeploy", requireAuth, handleRedeployProjectBuild);
+router.get("/:id/members", requireAuth, handleListProjectMembers);
+router.post("/:id/members", requireAuth, handleAddProjectMember);
+router.patch("/:id/members/:memberId", requireAuth, handleUpdateProjectMember);
+router.delete("/:id/members/:memberId", requireAuth, handleRemoveProjectMember);
 
 export default router;

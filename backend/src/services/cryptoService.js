@@ -204,6 +204,9 @@ export function serializeProjectSafe(project) {
     outputDirectory: project.outputDirectory || null,
     startCommand: project.startCommand || null,
     hasWebhook: Boolean(project.webhookId),
-    allowForkBuilds: Boolean(project.allowForkBuilds)
+    allowForkBuilds: Boolean(project.allowForkBuilds),
+    enableGithubStatusSync: project.enableGithubStatusSync !== false,
+    enableGithubPrComments: project.enableGithubPrComments !== false,
+    ...(project.currentUserRole ? { currentUserRole: project.currentUserRole } : {})
   };
 }

@@ -368,6 +368,13 @@ export function createBenchmarkPrismaStore({
         return rec;
       },
       findMany: async () => [...auditLogs]
+    },
+    projectMember: {
+      findMany: async () => [],
+      findFirst: async () => null
+    },
+    notification: {
+      create: async ({ data }) => ({ id: `notif_bench_${++seq}`, ...data })
     }
   };
 

@@ -3,6 +3,7 @@ import passport from "passport";
 import { Strategy as GitHubStrategy } from "passport-github2";
 import { prisma } from "./db.js";
 import { encryptSecret } from "./services/cryptoService.js";
+import { claimPendingInvitesForUser } from "./services/projectAccessService.js";
 import { logger } from "./utils/logger.js";
 import "dotenv/config";
 
@@ -21,10 +22,15 @@ passport.use(
         });
 
         const encryptedToken = encryptSecret(accessToken);
+        const normalizedHandle =
+          typeof profile.username === "string" && profile.username.trim()
+            ? profile.username.trim().toLowerCase()
+            : existingUser?.githubUsername || null;
 
         const user = await prisma.user.upsert({
           where: { githubId: profile.id },
           update: {
+            githubUsername: normalizedHandle,
             name: profile.displayName,
             avatarUrl: profile.photos?.[0]?.value,
             tier: existingUser?.tier,
@@ -32,12 +38,15 @@ passport.use(
           },
           create: {
             githubId: profile.id,
+            githubUsername: normalizedHandle,
             name: profile.displayName,
             avatarUrl: profile.photos?.[0]?.value,
             tier: "FREE",
             ...(encryptedToken ? { accessToken: encryptedToken } : {})
           }
         });
+
+        await claimPendingInvitesForUser(user).catch(() => {});
 
         // Keep decrypted token strictly in memory for server-side request lifecycle
         user.accessToken = accessToken;

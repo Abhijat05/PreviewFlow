@@ -1,6 +1,7 @@
 import express from "express";
 import { prisma } from "../db.js";
 import { requireSubscription } from "../middleware/subscription.js";
+import { getAccessibleProjectsWhere } from "../services/projectAccessService.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
@@ -18,11 +19,11 @@ router.get(
 
       const userId = req.sub.userId;
 
-      // Validate preview belongs to user
+      // Validate preview belongs to user or active team membership
       const preview = await prisma.preview.findFirst({
         where: {
           id: previewId,
-          project: { userId }
+          project: getAccessibleProjectsWhere(userId)
         }
       });
 
