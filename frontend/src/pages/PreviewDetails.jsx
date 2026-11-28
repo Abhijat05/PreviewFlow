@@ -19,6 +19,7 @@ import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
 import PreviewBuildProgress from "../components/preview/PreviewBuildProgress.jsx";
 import PreviewExpirationCard from "../components/preview/PreviewExpirationCard.jsx";
 import PreviewCommitCompare from "../components/preview/PreviewCommitCompare.jsx";
+import PreviewAnnotationsCard from "../components/preview/PreviewAnnotationsCard.jsx";
 import MonitoringPanel from "../components/MonitoringPanel.jsx";
 import Logs from "./Logs.jsx";
 
@@ -80,6 +81,7 @@ export default function PreviewDetails() {
   const [project, setProject] = useState(null);
   const [latestBuild, setLatestBuild] = useState(null);
   const [builds, setBuilds] = useState([]);
+  const [annotations, setAnnotations] = useState([]);
   const [liveStage, setLiveStage] = useState(null);
 
   const [loading, setLoading] = useState(true);
@@ -128,6 +130,7 @@ export default function PreviewDetails() {
       setProject(data.project || null);
       setLatestBuild(data.latestBuild || data.activeBuild || null);
       setBuilds(Array.isArray(data.builds) ? data.builds : []);
+      setAnnotations(Array.isArray(data.annotations) ? data.annotations : []);
     } catch (err) {
       if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setError(
@@ -387,6 +390,13 @@ export default function PreviewDetails() {
         />
 
         <PreviewCommitCompare previewId={preview.id} builds={builds} />
+
+        <PreviewAnnotationsCard
+          previewId={preview.id}
+          builds={builds}
+          initialAnnotations={annotations}
+          showToast={showToast}
+        />
 
         <section aria-label="Live telemetry">
           <MonitoringPanel previewId={preview.id} status={preview.status} />

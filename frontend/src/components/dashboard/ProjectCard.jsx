@@ -286,20 +286,21 @@ const DeploymentItem = React.memo(function DeploymentItem({
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => onRebuild(pre)}
             disabled={isProcessing || isBuilding}
-            className={`p-1.5 rounded-md border border-transparent transition-colors ${
+            className={`text-xs font-medium px-2.5 py-1.5 rounded-md border inline-flex items-center gap-1.5 transition-colors ${
               isBuilding || isProcessing
-                ? "text-neutral-300 cursor-not-allowed"
-                : "text-neutral-500 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-100"
+                ? "text-neutral-300 border-neutral-100 bg-neutral-50 cursor-not-allowed"
+                : "text-neutral-700 bg-white border-neutral-200 hover:text-blue-700 hover:border-blue-200 hover:bg-blue-50"
             }`}
-            title="Redeploy"
+            title="One-click redeploy"
             aria-label={`Redeploy PR #${pre.prNumber}`}
           >
-            <RefreshCw className={`w-4 h-4 ${isProcessing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? "animate-spin" : ""}`} />
+            <span>{isProcessing ? "Redeploying..." : "Redeploy"}</span>
           </button>
           <button
             type="button"

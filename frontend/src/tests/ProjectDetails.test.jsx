@@ -62,7 +62,8 @@ const sampleBuilds = [
     queuedAt: "2026-11-28T06:00:00.000Z",
     completedAt: "2026-11-28T06:00:18.000Z",
     previewUrl: "http://pr-7.localhost:3000",
-    previewStatus: "live"
+    previewStatus: "live",
+    annotationCount: 2
   },
   {
     id: "bld_2",
@@ -244,6 +245,7 @@ describe("ProjectDetails Workspace", () => {
     await waitFor(() => {
       expect(screen.getByText("feat: add workspace shell")).toBeInTheDocument();
       expect(screen.getByText("fix: guard null env")).toBeInTheDocument();
+      expect(screen.getByText("2 notes")).toBeInTheDocument();
     });
 
     // Search builds (debounced 250ms in ProjectBuildHistory)
@@ -499,6 +501,80 @@ describe("ProjectDetails Workspace", () => {
         data: { confirmRepo: "web-app" }
       });
       expect(screen.getByText("Dashboard Workspace")).toBeInTheDocument();
+    });
+  });
+
+  it("supports monorepo build settings, repo workspace scan, and command overrides", async () => {
+    const user = userEvent.setup();
+    setupDefaultGetMocks();
+
+    api.get.mockImplementation((url) => {
+      if (url === "/api/projects/proj_1") {
+        return Promise.resolve({
+          data: {
+            project: sampleProject,
+            previews: [],
+            envVarCount: 0
+          }
+        });
+      }
+      if (url === "/api/projects/proj_1/detect") {
+        return Promise.resolve({
+          data: {
+            available: true,
+            suggestedFramework: "astro",
+            packageManager: "pnpm",
+            isMonorepo: true,
+            workspaceCandidates: ["apps/web", "packages/ui"]
+          }
+        });
+      }
+      return Promise.resolve({ data: { branches: [], envVars: [] } });
+    });
+
+    api.patch.mockResolvedValue({
+      data: {
+        project: {
+          ...sampleProject,
+          framework: "astro",
+          buildPreset: "astro",
+          rootDirectory: "apps/web",
+          installCommand: "pnpm install",
+          buildCommand: "pnpm --filter web build",
+          outputDirectory: "dist"
+        }
+      }
+    });
+
+    renderProjectWorkspace("/projects/proj_1?tab=settings");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /scan repo/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /scan repo/i }));
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith("/api/projects/proj_1/detect");
+      expect(screen.getByRole("button", { name: "apps/web" })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "apps/web" }));
+    await user.selectOptions(screen.getByLabelText("Build Preset"), "astro");
+    await user.type(screen.getByLabelText("Install Command"), "pnpm install");
+    await user.type(screen.getByLabelText("Build Command"), "pnpm --filter web build");
+    await user.type(screen.getByLabelText("Output Directory"), "dist");
+
+    await user.click(screen.getByRole("button", { name: /save build configuration/i }));
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1", {
+        buildPreset: "astro",
+        rootDirectory: "apps/web",
+        installCommand: "pnpm install",
+        buildCommand: "pnpm --filter web build",
+        outputDirectory: "dist",
+        startCommand: null
+      });
     });
   });
 });

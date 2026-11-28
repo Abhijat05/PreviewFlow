@@ -14,7 +14,8 @@ vi.mock("../api.js", () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
-    patch: vi.fn()
+    patch: vi.fn(),
+    delete: vi.fn()
   }
 }));
 
@@ -287,6 +288,98 @@ describe("PreviewDetails Workspace (Phase 4C)", () => {
       expect(api.post).toHaveBeenCalledWith("/api/previews/prev_4c/cleanup", {
         reason: "Manual preview cleanup"
       });
+    });
+  });
+
+  it("supports creating and deleting deployment annotations with tags", async () => {
+    const user = userEvent.setup();
+
+    api.get.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c") {
+        return Promise.resolve({
+          data: {
+            preview: samplePreview,
+            project: sampleProject,
+            latestBuild: sampleBuilds[0],
+            builds: sampleBuilds,
+            annotations: [
+              {
+                id: "ann_existing",
+                previewId: "prev_4c",
+                buildId: "bld_2",
+                buildNumber: 2,
+                authorUserId: "user_1",
+                authorName: "Alice Dev",
+                tag: "NOTE",
+                body: "Initial deploy note",
+                createdAt: "2026-11-28T11:00:00.000Z"
+              }
+            ]
+          }
+        });
+      }
+      if (url === "/api/preview/prev_4c/logs") {
+        return Promise.resolve({ data: { logs: "Server live" } });
+      }
+      if (url === "/api/previews/prev_4c/compare") {
+        return Promise.resolve({
+          data: {
+            builds: sampleBuilds,
+            baseBuild: sampleBuilds[1],
+            headBuild: sampleBuilds[0],
+            comparison: { sameCommit: false, files: [] }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.post.mockImplementation((url, body) => {
+      if (url === "/api/previews/prev_4c/annotations") {
+        return Promise.resolve({
+          data: {
+            annotation: {
+              id: "ann_new",
+              previewId: "prev_4c",
+              buildId: body.buildId || null,
+              buildNumber: body.buildId ? 2 : null,
+              authorUserId: "user_1",
+              authorName: "Alice Dev",
+              tag: body.tag,
+              body: body.body,
+              createdAt: "2026-11-28T12:00:00.000Z"
+            }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.delete.mockResolvedValue({ data: { deleted: true, id: "ann_new" } });
+
+    renderPreviewPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Initial deploy note")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Verified" }));
+    await user.type(screen.getByLabelText("Deployment annotation"), "Ready for release sign-off");
+    await user.click(screen.getByRole("button", { name: /add annotation/i }));
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/previews/prev_4c/annotations", {
+        body: "Ready for release sign-off",
+        tag: "VERIFIED",
+        buildId: null
+      });
+      expect(screen.getByText("Ready for release sign-off")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete annotation ann_new" }));
+    await waitFor(() => {
+      expect(api.delete).toHaveBeenCalledWith("/api/previews/prev_4c/annotations/ann_new");
+      expect(screen.queryByText("Ready for release sign-off")).not.toBeInTheDocument();
     });
   });
 });

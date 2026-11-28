@@ -11,6 +11,7 @@ import {
   GitPullRequest,
   History,
   Loader2,
+  MessageSquare,
   RefreshCw,
   Search,
   Terminal,
@@ -451,6 +452,19 @@ export default function ProjectBuildHistory({
                         <GitCommit className="w-3 h-3 text-neutral-400" />
                         {shortSha}
                       </span>
+                    )}
+
+                    {Number(build.annotationCount) > 0 && build.previewId && (
+                      <Link
+                        to={`/previews/${build.previewId}`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white hover:bg-neutral-50 text-[11px] font-mono text-neutral-700"
+                        title="View deployment annotations"
+                      >
+                        <MessageSquare className="w-3 h-3 text-neutral-400" />
+                        <span>
+                          {build.annotationCount} {build.annotationCount === 1 ? "note" : "notes"}
+                        </span>
+                      </Link>
                     )}
                   </div>
 

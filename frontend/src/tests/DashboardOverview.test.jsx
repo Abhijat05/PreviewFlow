@@ -177,9 +177,11 @@ describe("Dashboard Overview & Quick Actions (Phase 4A)", () => {
     await user.click(screen.getByRole("button", { name: /latest logs/i }));
     expect(screen.getByTestId("mock-logs-drawer")).toHaveTextContent("Logs for prev_1");
 
-    // Quick redeploy from project card header
+    // Quick redeploy from project card header and one-click Redeploy button on deployment card
     const redeployButtons = screen.getAllByRole("button", { name: /redeploy pr #7/i });
-    await user.click(redeployButtons[0]);
+    expect(redeployButtons.length).toBeGreaterThanOrEqual(2);
+    expect(redeployButtons[1]).toHaveTextContent("Redeploy");
+    await user.click(redeployButtons[1]);
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith("/api/preview/prev_1/rebuild", {});
     });

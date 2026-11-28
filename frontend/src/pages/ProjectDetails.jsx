@@ -19,6 +19,7 @@ import Toast from "../components/Toast.jsx";
 import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
 import ProjectBuildHistory from "../components/project/ProjectBuildHistory.jsx";
 import ProjectGeneralSection from "../components/project/ProjectGeneralSection.jsx";
+import ProjectBuildSettingsSection from "../components/project/ProjectBuildSettingsSection.jsx";
 import ProjectGitHubSection from "../components/project/ProjectGitHubSection.jsx";
 import ProjectEnvVarsSection from "../components/project/ProjectEnvVarsSection.jsx";
 import ProjectDangerZone from "../components/project/ProjectDangerZone.jsx";
@@ -291,6 +292,12 @@ export default function ProjectDetails() {
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <FrameworkBadge framework={project?.framework} />
 
+            {project?.rootDirectory && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white font-mono text-neutral-700">
+                root: {project.rootDirectory}
+              </span>
+            )}
+
             {project?.defaultBranch && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white font-mono text-neutral-700">
                 <GitBranch className="w-3 h-3 text-neutral-400" />
@@ -331,6 +338,11 @@ export default function ProjectDetails() {
         ) : (
           <div className="space-y-6">
             <ProjectGeneralSection
+              project={project}
+              onUpdated={handleProjectUpdated}
+              showToast={showToast}
+            />
+            <ProjectBuildSettingsSection
               project={project}
               onUpdated={handleProjectUpdated}
               showToast={showToast}

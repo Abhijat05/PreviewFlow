@@ -6,6 +6,11 @@ const FRAMEWORK_OPTIONS = [
   { value: "", label: "Auto-detect on next build" },
   { value: "nextjs", label: "Next.js" },
   { value: "vite", label: "Vite" },
+  { value: "react-cra", label: "Create React App" },
+  { value: "astro", label: "Astro" },
+  { value: "remix", label: "Remix" },
+  { value: "nuxt", label: "Nuxt" },
+  { value: "sveltekit", label: "SvelteKit" },
   { value: "node-backend", label: "Node.js" },
   { value: "static", label: "Static" },
   { value: "dockerfile", label: "Dockerfile" }

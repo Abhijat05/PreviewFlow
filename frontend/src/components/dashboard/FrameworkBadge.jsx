@@ -12,6 +12,31 @@ const FRAMEWORK_META = {
     icon: Sparkles,
     className: "bg-indigo-50 text-indigo-700 border-indigo-200"
   },
+  "react-cra": {
+    label: "React CRA",
+    icon: Code2,
+    className: "bg-cyan-50 text-cyan-700 border-cyan-200"
+  },
+  astro: {
+    label: "Astro",
+    icon: Sparkles,
+    className: "bg-orange-50 text-orange-700 border-orange-200"
+  },
+  remix: {
+    label: "Remix",
+    icon: Layers,
+    className: "bg-violet-50 text-violet-700 border-violet-200"
+  },
+  nuxt: {
+    label: "Nuxt",
+    icon: Layers,
+    className: "bg-teal-50 text-teal-700 border-teal-200"
+  },
+  sveltekit: {
+    label: "SvelteKit",
+    icon: Sparkles,
+    className: "bg-rose-50 text-rose-700 border-rose-200"
+  },
   "node-backend": {
     label: "Node.js",
     icon: Cpu,
