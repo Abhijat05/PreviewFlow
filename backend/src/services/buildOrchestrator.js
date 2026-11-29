@@ -413,6 +413,7 @@ export async function executeBuildJob(
           repoOwner: project.repoOwner,
           repoName: project.repoName,
           ref: job.branch,
+          defaultBranch: project.defaultBranch,
           commitSha: job.commitSha,
           prNumber: previewContext.prNumber,
           accessToken: decryptSecret(project.accessToken),
@@ -797,6 +798,7 @@ export async function runDirectBuild({
     repoOwner: project.repoOwner,
     repoName: project.repoName,
     ref,
+    defaultBranch: project.defaultBranch,
     commitSha,
     prNumber,
     accessToken: decryptSecret(project.accessToken)

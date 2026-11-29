@@ -42,6 +42,22 @@ export function sanitizeGitError(err) {
   return sanitized;
 }
 
+async function checkoutFirstAvailableBranch(git, tempDir, candidates, originalErr) {
+  const seen = new Set();
+  for (const candidate of candidates) {
+    const clean = typeof candidate === "string" ? candidate.trim() : "";
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    try {
+      await git.cwd(tempDir).checkout(clean);
+      return;
+    } catch {
+      // Try next fallback branch candidate
+    }
+  }
+  throw originalErr;
+}
+
 /**
  * Clones a repository and checks out the specific PR or branch ref.
  * Supports private repositories via accessToken, cooperative AbortSignal, and execution timeouts.
@@ -50,6 +66,7 @@ export async function cloneRepo({
   repoOwner,
   repoName,
   ref,
+  defaultBranch,
   commitSha,
   prNumber,
   accessToken,
@@ -143,22 +160,16 @@ export async function cloneRepo({
         if (timedOut || abortSignal?.aborted) {
           throw prErr;
         }
-        // Fallback to checking out commitSha or branch ref if PR ref fetch failed
+        // Fallback to commitSha, explicit non-synthetic branch ref, or repo default branch
+        const cleanRef = typeof ref === "string" ? ref.trim() : "";
+        const isSyntheticPrRef = cleanRef === `pr-${prNumber}`;
         if (hasPinnedSha) {
           await git.cwd(tempDir).checkout(commitSha.trim());
-        } else if (ref) {
-          await git.cwd(tempDir).checkout(ref);
         } else {
-          // Fallback to default branch (main or master) if PR ref does not exist on remote
-          try {
-            await git.cwd(tempDir).checkout("main");
-          } catch {
-            try {
-              await git.cwd(tempDir).checkout("master");
-            } catch {
-              throw prErr;
-            }
-          }
+          const candidates = isSyntheticPrRef
+            ? [defaultBranch, "main", "master"]
+            : [cleanRef, defaultBranch, "main", "master"];
+          await checkoutFirstAvailableBranch(git, tempDir, candidates, prErr);
         }
       }
     } else if (hasPinnedSha) {

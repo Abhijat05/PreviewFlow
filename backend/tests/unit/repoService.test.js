@@ -214,4 +214,62 @@ describe("4.1 Repository Service Unit Tests", () => {
     assert.equal(sanitized.name, "TimeoutError");
     assert.doesNotMatch(sanitized.message, /secret/);
   });
+
+  test("cloneRepo falls back to default branch when pull/N/head is missing and ref is synthetic pr-N", async () => {
+    const tmpBase = path.join(process.cwd(), "tmp-builds");
+    if (!fs.existsSync(tmpBase)) fs.mkdirSync(tmpBase, { recursive: true });
+    const srcDir = fs.mkdtempSync(path.join(tmpBase, "git-nopr-"));
+    createdDirs.push(srcDir);
+
+    const git = simpleGit(srcDir);
+    await git.init(["-b", "main"]);
+    await git.addConfig("user.name", "Test User");
+    await git.addConfig("user.email", "test@example.com");
+
+    fs.writeFileSync(path.join(srcDir, "index.js"), "console.log('main');");
+    await git.add("index.js");
+    await git.commit("Initial commit on main");
+
+    const tempCloned = await cloneRepo({
+      repoOwner: "test",
+      repoName: "no-pr-repo",
+      prNumber: 1,
+      ref: "pr-1",
+      commitSha: "pr-head",
+      defaultBranch: "main",
+      cloneUrlOverride: srcDir
+    });
+    createdDirs.push(tempCloned);
+
+    assert.equal(fs.readFileSync(path.join(tempCloned, "index.js"), "utf8"), "console.log('main');");
+  });
+
+  test("cloneRepo respects custom defaultBranch when pull/N/head is missing", async () => {
+    const tmpBase = path.join(process.cwd(), "tmp-builds");
+    if (!fs.existsSync(tmpBase)) fs.mkdirSync(tmpBase, { recursive: true });
+    const srcDir = fs.mkdtempSync(path.join(tmpBase, "git-trunk-"));
+    createdDirs.push(srcDir);
+
+    const git = simpleGit(srcDir);
+    await git.init(["-b", "trunk"]);
+    await git.addConfig("user.name", "Test User");
+    await git.addConfig("user.email", "test@example.com");
+
+    fs.writeFileSync(path.join(srcDir, "app.txt"), "trunk-head");
+    await git.add("app.txt");
+    await git.commit("Initial commit on trunk");
+
+    const tempCloned = await cloneRepo({
+      repoOwner: "test",
+      repoName: "trunk-repo",
+      prNumber: 1,
+      ref: "pr-1",
+      commitSha: "pr-head",
+      defaultBranch: "trunk",
+      cloneUrlOverride: srcDir
+    });
+    createdDirs.push(tempCloned);
+
+    assert.equal(fs.readFileSync(path.join(tempCloned, "app.txt"), "utf8"), "trunk-head");
+  });
 });
