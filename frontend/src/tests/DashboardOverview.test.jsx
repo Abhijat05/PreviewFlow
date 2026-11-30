@@ -339,4 +339,42 @@ describe("Dashboard Overview & Quick Actions (Phase 4A)", () => {
     );
     expect(screen.getByRole("button", { name: /copy url for pr #7/i })).toBeInTheDocument();
   });
+
+  it("displays preview runtime health badges and unhealthy count on Dashboard (Phase 5A)", async () => {
+    api.get.mockResolvedValue({
+      data: {
+        ...sampleOverview,
+        projects: [
+          {
+            ...sampleOverview.projects[0],
+            previews: [
+              {
+                id: "prev_1",
+                prNumber: 7,
+                status: "live",
+                healthStatus: "UNHEALTHY",
+                healthLatencyMs: 420,
+                url: "http://pr-7.localhost:3000"
+              }
+            ]
+          }
+        ],
+        stats: {
+          ...sampleOverview.stats,
+          unhealthyPreviews: 1
+        }
+      }
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Unhealthy")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/1 unhealthy/)).toBeInTheDocument();
+  });
 });

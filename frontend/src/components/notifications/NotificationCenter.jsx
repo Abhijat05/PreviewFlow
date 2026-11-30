@@ -28,11 +28,13 @@ function formatShortTime(value) {
 function getTypeVisuals(type) {
   switch (type) {
     case "BUILD_SUCCEEDED":
+    case "PREVIEW_RECOVERED":
       return {
         icon: CheckCircle2,
         cls: "text-emerald-600 bg-emerald-50 border-emerald-200"
       };
     case "BUILD_FAILED":
+    case "PREVIEW_UNHEALTHY":
       return {
         icon: XCircle,
         cls: "text-red-600 bg-red-50 border-red-200"

@@ -22,6 +22,7 @@ import {
   XCircle
 } from "lucide-react";
 import FrameworkBadge from "./FrameworkBadge.jsx";
+import PreviewHealthBadge from "../preview/PreviewHealthBadge.jsx";
 import { formatBytesToMB } from "../../lib/utils.js";
 
 function formatDuration(seconds) {
@@ -220,12 +221,21 @@ const DeploymentItem = React.memo(function DeploymentItem({
             </div>
           </div>
 
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider shrink-0 ${statusStyle.badge}`}
-          >
-            {statusStyle.icon}
-            <span>{statusStyle.label}</span>
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isLive && (
+              <PreviewHealthBadge
+                healthStatus={pre.healthStatus}
+                latencyMs={pre.healthLatencyMs}
+                compact
+              />
+            )}
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider shrink-0 ${statusStyle.badge}`}
+            >
+              {statusStyle.icon}
+              <span>{statusStyle.label}</span>
+            </span>
+          </div>
         </div>
 
         {isLive && pre.url ? (

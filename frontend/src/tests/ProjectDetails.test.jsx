@@ -942,4 +942,58 @@ describe("ProjectDetails Workspace", () => {
       });
     });
   });
+
+  it("saves health check path and auto-restart policy in Build Settings (Phase 5A)", async () => {
+    const user = userEvent.setup();
+    api.get.mockImplementation((url) => {
+      if (url === "/api/projects/proj_1") {
+        return Promise.resolve({
+          data: {
+            project: {
+              ...sampleProject,
+              healthCheckPath: "/",
+              autoRestartUnhealthy: true
+            },
+            previews: [],
+            envVarCount: 0
+          }
+        });
+      }
+      return Promise.resolve({ data: { branches: [], envVars: [] } });
+    });
+
+    api.patch.mockResolvedValue({
+      data: {
+        project: {
+          ...sampleProject,
+          healthCheckPath: "/healthz",
+          autoRestartUnhealthy: false
+        }
+      }
+    });
+
+    renderProjectWorkspace("/projects/proj_1?tab=settings");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Health Check Path")).toBeInTheDocument();
+    });
+
+    await user.clear(screen.getByLabelText("Health Check Path"));
+    await user.type(screen.getByLabelText("Health Check Path"), "/healthz");
+    await user.click(screen.getByRole("checkbox", { name: /auto-restart unhealthy containers/i }));
+    await user.click(screen.getByRole("button", { name: /save build configuration/i }));
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith("/api/projects/proj_1", {
+        buildPreset: "nextjs",
+        rootDirectory: null,
+        installCommand: null,
+        buildCommand: null,
+        outputDirectory: null,
+        startCommand: null,
+        healthCheckPath: "/healthz",
+        autoRestartUnhealthy: false
+      });
+    });
+  });
 });

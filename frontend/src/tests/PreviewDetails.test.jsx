@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import PreviewDetails from "../pages/PreviewDetails.jsx";
@@ -414,5 +414,130 @@ describe("PreviewDetails Workspace (Phase 4C)", () => {
     });
     expect(screen.getByText("preview.acme.dev")).toBeInTheDocument();
     expect(screen.getByText("Alias: staging")).toBeInTheDocument();
+  });
+
+  it("renders runtime health card, runs manual checks, restarts container, and handles live socket updates (Phase 5A)", async () => {
+    const user = userEvent.setup();
+    api.get.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c") {
+        return Promise.resolve({
+          data: {
+            preview: {
+              ...samplePreview,
+              healthStatus: "DEGRADED",
+              healthLatencyMs: 85,
+              healthError: "HTTP 503",
+              consecutiveHealthFailures: 1,
+              restartCount: 0,
+              lastHealthCheckAt: "2026-11-30T08:00:00Z"
+            },
+            project: {
+              ...sampleProject,
+              healthCheckPath: "/healthz",
+              autoRestartUnhealthy: true
+            },
+            latestBuild: sampleBuilds[0],
+            builds: sampleBuilds,
+            annotations: [],
+            healthChecks: [
+              {
+                id: "chk_init",
+                status: "DEGRADED",
+                containerRunning: true,
+                httpStatus: 503,
+                latencyMs: 85,
+                errorMessage: "HTTP 503",
+                checkedAt: "2026-11-30T08:00:00Z"
+              }
+            ]
+          }
+        });
+      }
+      if (url === "/api/preview/prev_4c/logs") {
+        return Promise.resolve({ data: { logs: "Server live" } });
+      }
+      if (url === "/api/previews/prev_4c/compare") {
+        return Promise.resolve({ data: { builds: sampleBuilds, comparison: { sameCommit: true, files: [] } } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    api.post.mockImplementation((url) => {
+      if (url === "/api/previews/prev_4c/health-check") {
+        return Promise.resolve({
+          data: {
+            ok: true,
+            result: {
+              healthStatus: "HEALTHY",
+              healthLatencyMs: 24,
+              check: {
+                id: "chk_2",
+                status: "HEALTHY",
+                httpStatus: 200,
+                latencyMs: 24,
+                checkedAt: "2026-11-30T08:01:00Z"
+              }
+            },
+            preview: {
+              ...samplePreview,
+              healthStatus: "HEALTHY",
+              healthLatencyMs: 24,
+              healthError: null,
+              consecutiveHealthFailures: 0,
+              restartCount: 0
+            }
+          }
+        });
+      }
+      if (url === "/api/previews/prev_4c/restart") {
+        return Promise.resolve({
+          data: {
+            ok: true,
+            restarted: true,
+            preview: {
+              ...samplePreview,
+              healthStatus: "HEALTHY",
+              healthLatencyMs: 41,
+              restartCount: 1
+            }
+          }
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    renderPreviewPage();
+
+    await waitFor(() => {
+      expect(screen.getByText("Runtime Health")).toBeInTheDocument();
+    });
+    expect(screen.getByText("/healthz")).toBeInTheDocument();
+    expect(screen.getAllByText("Degraded").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("HTTP 503").length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole("button", { name: /run health check/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/previews/prev_4c/health-check", {});
+      expect(screen.getAllByText("Healthy").length).toBeGreaterThanOrEqual(1);
+    });
+
+    await user.click(screen.getByRole("button", { name: /restart container/i }));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith("/api/previews/prev_4c/restart", {});
+    });
+
+    act(() => {
+      socketHandlers["preview-health-update"]?.({
+        previewId: "prev_4c",
+        healthStatus: "STOPPED",
+        healthError: "Container exited, exit code 137, OOMKilled",
+        restartCount: 1
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Stopped").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/OOMKilled/)).toBeInTheDocument();
+    });
   });
 });

@@ -64,7 +64,9 @@ export default function DashboardStatsStrip({ stats, tierConfig, activeBuildsCou
       <StatCell
         label="Live Previews"
         value={stats?.livePreviews ?? 0}
-        subtext={`${stats?.errorPreviews || 0} failing · ${stats?.archivedPreviews || 0} archived`}
+        subtext={`${stats?.errorPreviews || 0} failing · ${stats?.archivedPreviews || 0} archived${
+          (stats?.unhealthyPreviews || 0) > 0 ? ` · ${stats.unhealthyPreviews} unhealthy` : ""
+        }`}
         icon={Globe}
         highlight={(stats?.livePreviews ?? 0) > 0}
         loading={loading}

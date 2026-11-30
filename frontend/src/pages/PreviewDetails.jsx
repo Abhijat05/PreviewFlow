@@ -18,6 +18,8 @@ import Toast from "../components/Toast.jsx";
 import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
 import PreviewBuildProgress from "../components/preview/PreviewBuildProgress.jsx";
 import PreviewExpirationCard from "../components/preview/PreviewExpirationCard.jsx";
+import PreviewHealthBadge from "../components/preview/PreviewHealthBadge.jsx";
+import PreviewHealthCard from "../components/preview/PreviewHealthCard.jsx";
 import PreviewCommitCompare from "../components/preview/PreviewCommitCompare.jsx";
 import PreviewAnnotationsCard from "../components/preview/PreviewAnnotationsCard.jsx";
 import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
@@ -85,6 +87,7 @@ export default function PreviewDetails() {
   const [annotations, setAnnotations] = useState([]);
   const [domains, setDomains] = useState([]);
   const [aliases, setAliases] = useState([]);
+  const [healthChecks, setHealthChecks] = useState([]);
   const [liveStage, setLiveStage] = useState(null);
 
   const [loading, setLoading] = useState(true);
@@ -136,6 +139,7 @@ export default function PreviewDetails() {
       setAnnotations(Array.isArray(data.annotations) ? data.annotations : []);
       setDomains(Array.isArray(data.domains) ? data.domains : []);
       setAliases(Array.isArray(data.aliases) ? data.aliases : []);
+      setHealthChecks(Array.isArray(data.healthChecks) ? data.healthChecks : []);
     } catch (err) {
       if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setError(
@@ -171,9 +175,34 @@ export default function PreviewDetails() {
       }
     };
 
+    const handleHealthUpdate = (payload) => {
+      if (!payload || payload.previewId !== id) return;
+      setPreview((prev) =>
+        prev
+          ? {
+              ...prev,
+              healthStatus: payload.healthStatus ?? prev.healthStatus,
+              lastHealthCheckAt: payload.lastHealthCheckAt ?? prev.lastHealthCheckAt,
+              lastHealthyAt: payload.lastHealthyAt ?? prev.lastHealthyAt,
+              healthLatencyMs:
+                payload.healthLatencyMs !== undefined ? payload.healthLatencyMs : prev.healthLatencyMs,
+              healthError: payload.healthError !== undefined ? payload.healthError : prev.healthError,
+              consecutiveHealthFailures:
+                payload.consecutiveHealthFailures ?? prev.consecutiveHealthFailures,
+              restartCount: payload.restartCount ?? prev.restartCount
+            }
+          : prev
+      );
+      if (payload.check) {
+        setHealthChecks((prev) => [payload.check, ...prev].slice(0, 20));
+      }
+    };
+
     socket.on?.("preview-status-update", handleStatusUpdate);
+    socket.on?.("preview-health-update", handleHealthUpdate);
     return () => {
       socket.off?.("preview-status-update", handleStatusUpdate);
+      socket.off?.("preview-health-update", handleHealthUpdate);
       leavePreview?.(id);
     };
   }, [id, socket, joinPreview, leavePreview, fetchPreview]);
@@ -319,6 +348,12 @@ export default function PreviewDetails() {
               >
                 {pill.label}
               </span>
+              {isLive && (
+                <PreviewHealthBadge
+                  healthStatus={preview?.healthStatus}
+                  latencyMs={preview?.healthLatencyMs}
+                />
+              )}
               {project?.framework && <FrameworkBadge framework={project.framework} />}
               {preview?.environmentName && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-mono font-medium">
@@ -415,6 +450,19 @@ export default function PreviewDetails() {
           preview={preview}
           onUpdated={(updated) => setPreview((prev) => ({ ...(prev || {}), ...updated }))}
           onCleanedUp={(updated) => setPreview((prev) => ({ ...(prev || {}), ...(updated || { status: "deleted", url: null }) }))}
+          showToast={showToast}
+        />
+
+        <PreviewHealthCard
+          preview={preview}
+          project={project}
+          initialChecks={healthChecks}
+          onUpdated={(updated, newCheck) => {
+            setPreview((prev) => ({ ...(prev || {}), ...updated }));
+            if (newCheck) {
+              setHealthChecks((prev) => [newCheck, ...prev].slice(0, 20));
+            }
+          }}
           showToast={showToast}
         />
 

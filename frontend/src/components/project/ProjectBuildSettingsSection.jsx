@@ -105,6 +105,10 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
   const [buildCommand, setBuildCommand] = useState(project?.buildCommand || "");
   const [outputDirectory, setOutputDirectory] = useState(project?.outputDirectory || "");
   const [startCommand, setStartCommand] = useState(project?.startCommand || "");
+  const [healthCheckPath, setHealthCheckPath] = useState(project?.healthCheckPath || "/");
+  const [autoRestartUnhealthy, setAutoRestartUnhealthy] = useState(
+    project?.autoRestartUnhealthy !== false
+  );
   const [saving, setSaving] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [hints, setHints] = useState(null);
@@ -116,6 +120,8 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
     setBuildCommand(project?.buildCommand || "");
     setOutputDirectory(project?.outputDirectory || "");
     setStartCommand(project?.startCommand || "");
+    setHealthCheckPath(project?.healthCheckPath || "/");
+    setAutoRestartUnhealthy(project?.autoRestartUnhealthy !== false);
     setHints(null);
   }, [
     project?.id,
@@ -125,7 +131,9 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
     project?.installCommand,
     project?.buildCommand,
     project?.outputDirectory,
-    project?.startCommand
+    project?.startCommand,
+    project?.healthCheckPath,
+    project?.autoRestartUnhealthy
   ]);
 
   const activePresetMeta =
@@ -185,6 +193,17 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
         outputDirectory: trimToNull(outputDirectory),
         startCommand: trimToNull(startCommand)
       };
+
+      const initialHealthPath = project?.healthCheckPath || "/";
+      const cleanHealthPath = healthCheckPath.trim() || "/";
+      if (cleanHealthPath !== initialHealthPath) {
+        payload.healthCheckPath = cleanHealthPath;
+      }
+
+      const initialAutoRestart = project?.autoRestartUnhealthy !== false;
+      if (autoRestartUnhealthy !== initialAutoRestart) {
+        payload.autoRestartUnhealthy = autoRestartUnhealthy;
+      }
 
       const res = await api.patch(`/api/projects/${project.id}`, payload);
       if (res.data?.project) {
@@ -393,6 +412,36 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
               placeholder={activePresetMeta.start}
               className="w-full px-3 py-2 text-sm font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="build-health-path"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Health Check Path
+            </label>
+            <input
+              id="build-health-path"
+              name="healthCheckPath"
+              type="text"
+              value={healthCheckPath}
+              onChange={(e) => setHealthCheckPath(e.target.value)}
+              placeholder="/healthz"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+            />
+          </div>
+
+          <div className="flex items-center pt-5">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoRestartUnhealthy}
+                onChange={(e) => setAutoRestartUnhealthy(e.target.checked)}
+                className="h-4 w-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900"
+              />
+              <span>Auto-restart unhealthy containers</span>
+            </label>
           </div>
         </div>
 
