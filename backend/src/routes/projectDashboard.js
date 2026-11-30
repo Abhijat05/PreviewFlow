@@ -22,6 +22,10 @@ const AUDIT_ACTION_LABELS = {
   PREVIEW_EXPIRATION_UPDATED: "Updated preview expiration TTL",
   PREVIEW_ANNOTATION_CREATED: "Added deployment annotation",
   PREVIEW_ANNOTATION_DELETED: "Removed deployment annotation",
+  PREVIEW_UNHEALTHY: "Preview container became unhealthy",
+  PREVIEW_HEALTH_RECOVERED: "Preview container recovered",
+  PREVIEW_HEALTH_CHECK_TRIGGERED: "Triggered manual health check",
+  PREVIEW_CONTAINER_RESTARTED: "Restarted preview container",
   PROJECT_MEMBER_ADDED: "Invited collaborator to project",
   PROJECT_MEMBER_ROLE_UPDATED: "Updated collaborator role",
   PROJECT_MEMBER_REMOVED: "Removed project collaborator",
@@ -48,6 +52,7 @@ export function computeDeploymentStats({ projects, builds, totalBuilds, complete
   let errorPreviews = 0;
   let archivedPreviews = 0;
   let activePreviews = 0;
+  let unhealthyPreviews = 0;
 
   for (const proj of projects) {
     for (const pre of proj.previews || []) {
@@ -56,7 +61,12 @@ export function computeDeploymentStats({ projects, builds, totalBuilds, complete
         archivedPreviews++;
       } else {
         activePreviews++;
-        if (s === "live" || s === "ready") livePreviews++;
+        if (s === "live" || s === "ready") {
+          livePreviews++;
+          if (pre.healthStatus === "UNHEALTHY" || pre.healthStatus === "STOPPED") {
+            unhealthyPreviews++;
+          }
+        }
         else if (s === "building") buildingPreviews++;
         else if (s === "error") errorPreviews++;
       }
@@ -86,6 +96,7 @@ export function computeDeploymentStats({ projects, builds, totalBuilds, complete
     archivedProjects,
     totalPreviews: activePreviews,
     livePreviews,
+    unhealthyPreviews,
     buildingPreviews,
     errorPreviews,
     archivedPreviews,

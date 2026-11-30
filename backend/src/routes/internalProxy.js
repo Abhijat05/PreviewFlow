@@ -29,6 +29,11 @@ function sendUpstreamResponse(res, upstreamHost, preview, matchedBy = "preview")
   if (!preview || !preview.port || preview.port < 1024 || preview.port > 65535 || preview.status !== "live") {
     return res.status(404).json({ error: "preview_not_live" });
   }
+  const healthStatus = preview.healthStatus || "UNKNOWN";
+  res.setHeader("X-Preview-Health", healthStatus);
+  if (healthStatus === "STOPPED") {
+    return res.status(503).json({ error: "preview_container_stopped", healthStatus });
+  }
   const upstream = `${upstreamHost}:${preview.port}`;
   res.setHeader("X-Preview-Port", String(preview.port));
   res.setHeader("X-Preview-Upstream", upstream);
@@ -40,6 +45,7 @@ function sendUpstreamResponse(res, upstreamHost, preview, matchedBy = "preview")
     previewId: preview.id,
     prNumber: preview.prNumber,
     port: preview.port,
+    healthStatus,
     upstream
   });
 }

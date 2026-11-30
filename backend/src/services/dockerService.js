@@ -1033,16 +1033,19 @@ export async function buildPreview({
     containerStarted = true;
 
     // 3. Container HTTP Readiness Probe
+    const effectiveHealthPath = project?.healthCheckPath || healthPath || "/";
+    let healthLatencyMs = null;
     if (!skipHealthCheck && healthChecker) {
       onStageChange?.("healthcheck");
-      push(`\n[Health Check] Probing http://127.0.0.1:${assignedPort}${healthPath} ...\n`);
+      push(`\n[Health Check] Probing http://127.0.0.1:${assignedPort}${effectiveHealthPath} ...\n`);
       const probeResult = await healthChecker({
         port: assignedPort,
         containerName,
         timeoutMs: readyTimeoutMs,
-        path: healthPath,
+        path: effectiveHealthPath,
         abortSignal
       });
+      healthLatencyMs = typeof probeResult?.elapsedMs === "number" ? probeResult.elapsedMs : null;
       push(
         `\n[Health Check] Container ready (HTTP ${probeResult?.status || 200} in ${probeResult?.elapsedMs ?? 0}ms)\n`
       );
@@ -1088,7 +1091,8 @@ export async function buildPreview({
       port: assignedPort,
       imageName,
       logs,
-      detectedFramework: projectConfig.type
+      detectedFramework: projectConfig.type,
+      healthLatencyMs
     };
   } catch (err) {
     if (containerStarted) {

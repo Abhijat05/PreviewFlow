@@ -280,6 +280,31 @@ export function createMetricsRegistry() {
     })
   );
 
+  const healthChecksTotal = register(
+    new CounterMetric({
+      name: "previewflow_preview_health_checks_total",
+      help: "Total container health checks executed by outcome",
+      labelNames: ["outcome"]
+    })
+  );
+
+  const healthCheckDurationSeconds = register(
+    new HistogramMetric({
+      name: "previewflow_preview_health_check_duration_seconds",
+      help: "Container HTTP health probe latency in seconds",
+      labelNames: ["outcome"],
+      buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5]
+    })
+  );
+
+  const previewsByHealth = register(
+    new GaugeMetric({
+      name: "previewflow_previews_by_health",
+      help: "Current live preview count partitioned by health status",
+      labelNames: ["health_status"]
+    })
+  );
+
   function serializeRuntimeMetrics() {
     const mem = process.memoryUsage();
     return [
@@ -309,6 +334,9 @@ export function createMetricsRegistry() {
     auditEventsTotal,
     alertsTriggeredTotal,
     socketConnectionsActive,
+    healthChecksTotal,
+    healthCheckDurationSeconds,
+    previewsByHealth,
     reset() {
       for (const m of metrics) m.reset();
     },
@@ -357,6 +385,13 @@ export function recordAlertMetric({ rule = "UNKNOWN", severity = "warning" }) {
   defaultMetrics.alertsTriggeredTotal.inc({ rule, severity });
 }
 
+export function recordHealthCheckMetric({ outcome = "UNKNOWN", durationSeconds = null }) {
+  defaultMetrics.healthChecksTotal.inc({ outcome });
+  if (typeof durationSeconds === "number" && Number.isFinite(durationSeconds)) {
+    defaultMetrics.healthCheckDurationSeconds.observe({ outcome }, durationSeconds);
+  }
+}
+
 export function incActiveSockets() {
   defaultMetrics.socketConnectionsActive.inc(1);
 }
@@ -403,6 +438,18 @@ export async function refreshDatabaseGauges(client = defaultPrisma) {
         defaultMetrics.previewsByStatus.set({ status }, previewCounts[i]);
       } else {
         result.degraded = true;
+      }
+    });
+
+    const healthStatuses = ["UNKNOWN", "HEALTHY", "DEGRADED", "UNHEALTHY", "STOPPED"];
+    const healthCounts = await Promise.all(
+      healthStatuses.map((healthStatus) =>
+        client.preview.count({ where: { status: "live", healthStatus } }).catch(() => null)
+      )
+    );
+    healthStatuses.forEach((healthStatus, i) => {
+      if (typeof healthCounts[i] === "number") {
+        defaultMetrics.previewsByHealth.set({ health_status: healthStatus }, healthCounts[i]);
       }
     });
   } catch {

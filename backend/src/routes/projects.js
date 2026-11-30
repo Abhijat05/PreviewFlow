@@ -42,6 +42,7 @@ import {
   normalizeAliasSlug,
   normalizeEnvironmentName,
   normalizeBranchPattern,
+  normalizeHealthCheckPath,
   MAX_PREVIEW_TTL_HOURS
 } from "../utils/validation.js";
 import {
@@ -265,6 +266,18 @@ function validateAndBuildProjectPatch(body = {}) {
       }
       data[field] = cmdCheck.value;
     }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "healthCheckPath")) {
+    const pathCheck = normalizeHealthCheckPath(body.healthCheckPath);
+    if (!pathCheck.valid) {
+      return { error: "invalid_health_check_path", message: pathCheck.error };
+    }
+    data.healthCheckPath = pathCheck.value;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "autoRestartUnhealthy")) {
+    data.autoRestartUnhealthy = Boolean(body.autoRestartUnhealthy);
   }
 
   return { error: null, data };

@@ -411,3 +411,31 @@ export function normalizeBranchPattern(raw) {
   }
   return { valid: true, value: trimmed };
 }
+
+/**
+ * Normalizes and validates an HTTP readiness/liveness path for preview containers.
+ * Defaults empty/null inputs to "/". Rejects whitespace, backslashes, null bytes, and traversal.
+ */
+export function normalizeHealthCheckPath(raw) {
+  if (raw === null || raw === undefined) {
+    return { valid: true, value: "/" };
+  }
+  if (typeof raw !== "string") {
+    return { valid: false, error: "Health check path must be a string." };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: true, value: "/" };
+  }
+  if (!trimmed.startsWith("/")) {
+    return { valid: false, error: "Health check path must start with '/'." };
+  }
+  if (trimmed.length > 180 || /[\s\x00-\x1F\\]/.test(trimmed) || trimmed.includes("..")) {
+    return {
+      valid: false,
+      error: "Health check path contains invalid characters or exceeds 180 chars."
+    };
+  }
+  const normalized = trimmed.replace(/\/+/g, "/");
+  return { valid: true, value: normalized === "/" ? "/" : normalized.replace(/\/+$/, "") || "/" };
+}

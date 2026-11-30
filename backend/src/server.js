@@ -50,6 +50,7 @@ import devSim from "./routes/devSimulate.js"; // Development simulation routes
 import { startPeriodicDiskCleanup } from "./services/repoService.js";
 import { startPeriodicDockerCleanup } from "./services/dockerService.js";
 import { startPeriodicPreviewExpiration } from "./services/previewExpirationService.js";
+import { startPeriodicHealthMonitor } from "./services/previewHealthService.js";
 import { createWorkerLoop } from "./services/buildWorker.js";
 import { executeBuildJob } from "./services/buildOrchestrator.js";
 import { runStartupReconciliation } from "./services/reconciliationService.js";
@@ -262,6 +263,7 @@ let statsWorkerTimer = null;
 let diskCleanupTimer = null;
 let dockerCleanupTimer = null;
 let previewExpirationTimer = null;
+let healthMonitorTimer = null;
 let isShuttingDown = false;
 
 export function getBuildWorkerInstance() {
@@ -298,6 +300,10 @@ export async function shutdownServer({ disconnectDb = true, force = false } = {}
     clearInterval(previewExpirationTimer);
     previewExpirationTimer = null;
   }
+  if (healthMonitorTimer) {
+    clearInterval(healthMonitorTimer);
+    healthMonitorTimer = null;
+  }
 
   if (server.listening) {
     await new Promise((resolve) => {
@@ -329,6 +335,7 @@ if (!isTest) {
   if (shouldRunWorker) {
     dockerCleanupTimer = startPeriodicDockerCleanup();
     previewExpirationTimer = startPeriodicPreviewExpiration();
+    healthMonitorTimer = startPeriodicHealthMonitor();
     buildWorkerInstance = createWorkerLoop({
       pollIntervalMs: Number(process.env.BUILD_POLL_INTERVAL_MS) || 2000,
       leaseDurationSeconds: Number(process.env.BUILD_LEASE_SECONDS) || 60,

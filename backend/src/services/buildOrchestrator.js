@@ -500,7 +500,14 @@ export async function executeBuildJob(
           url: buildResult.url,
           activeBuildId: job.id,
           deployedCommitSha: job.commitSha,
-          buildCompletedAt: completedAt
+          buildCompletedAt: completedAt,
+          healthStatus: "HEALTHY",
+          lastHealthCheckAt: completedAt,
+          lastHealthyAt: completedAt,
+          healthLatencyMs:
+            typeof buildResult.healthLatencyMs === "number" ? buildResult.healthLatencyMs : null,
+          healthError: null,
+          consecutiveHealthFailures: 0
         };
 
         if (builtContainerName) {

@@ -65,12 +65,22 @@ enum NotificationType {
   MEMBER_INVITED
   MEMBER_JOINED
   PREVIEW_EXPIRED
+  PREVIEW_UNHEALTHY
+  PREVIEW_RECOVERED
 }
 
 enum DomainStatus {
   PENDING
   VERIFIED
   FAILED
+}
+
+enum PreviewHealthStatus {
+  UNKNOWN
+  HEALTHY
+  DEGRADED
+  UNHEALTHY
+  STOPPED
 }
 
 model User {
@@ -114,6 +124,8 @@ model Project {
   allowForkBuilds        Boolean           @default(false)
   enableGithubStatusSync Boolean           @default(true)
   enableGithubPrComments Boolean           @default(true)
+  healthCheckPath        String            @default("/")
+  autoRestartUnhealthy   Boolean           @default(true)
   previews               Preview[]         @relation("ProjectPreviews")
   webhookDeliveries      WebhookDelivery[] @relation("ProjectWebhookDeliveries")
   envVars                ProjectEnvVar[]      @relation("ProjectEnvVars")
@@ -169,14 +181,23 @@ model Preview {
   githubDeploymentId String?
   githubCommentId    String?
   environmentName    String?
-  builds             Build[]                @relation("PreviewBuildHistory")
-  portAllocations    PortAllocation[]       @relation("PreviewPortAllocations")
-  annotations        DeploymentAnnotation[] @relation("PreviewAnnotations")
-  domains            CustomDomain[]         @relation("PreviewCustomDomains")
-  aliases            DeploymentAlias[]      @relation("PreviewAliases")
+  healthStatus              PreviewHealthStatus    @default(UNKNOWN)
+  lastHealthCheckAt         DateTime?
+  lastHealthyAt             DateTime?
+  healthLatencyMs           Int?
+  healthError               String?
+  consecutiveHealthFailures Int                    @default(0)
+  restartCount              Int                    @default(0)
+  builds                    Build[]                @relation("PreviewBuildHistory")
+  portAllocations           PortAllocation[]       @relation("PreviewPortAllocations")
+  annotations               DeploymentAnnotation[] @relation("PreviewAnnotations")
+  domains                   CustomDomain[]         @relation("PreviewCustomDomains")
+  aliases                   DeploymentAlias[]      @relation("PreviewAliases")
+  healthChecks              PreviewHealthCheck[]   @relation("PreviewHealthHistory")
 
   @@unique([projectId, prNumber])
   @@index([status])
+  @@index([status, healthStatus])
   @@index([port])
   @@index([expiresAt])
 }
@@ -392,4 +413,19 @@ model ProjectEnvironment {
 
   @@unique([projectId, name])
   @@index([projectId])
+}
+
+model PreviewHealthCheck {
+  id               String              @id @default(cuid())
+  previewId        String
+  preview          Preview             @relation("PreviewHealthHistory", fields: [previewId], references: [id], onDelete: Cascade)
+  status           PreviewHealthStatus
+  containerRunning Boolean
+  containerState   String?
+  httpStatus       Int?
+  latencyMs        Int?
+  errorMessage     String?
+  checkedAt        DateTime            @default(now())
+
+  @@index([previewId, checkedAt])
 }

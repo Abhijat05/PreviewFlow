@@ -207,6 +207,8 @@ export function serializeProjectSafe(project) {
     allowForkBuilds: Boolean(project.allowForkBuilds),
     enableGithubStatusSync: project.enableGithubStatusSync !== false,
     enableGithubPrComments: project.enableGithubPrComments !== false,
+    healthCheckPath: project.healthCheckPath || "/",
+    autoRestartUnhealthy: project.autoRestartUnhealthy !== false,
     ...(project.currentUserRole ? { currentUserRole: project.currentUserRole } : {})
   };
 }

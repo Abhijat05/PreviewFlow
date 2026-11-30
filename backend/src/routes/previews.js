@@ -12,11 +12,18 @@ import {
   loadAuthorizedPreview as loadAuthorizedPreviewWithRole
 } from "../services/projectAccessService.js";
 import { normalizeAnnotationTag } from "../utils/validation.js";
+import {
+  recordAndApplyPreviewHealth,
+  restartUnhealthyContainer,
+  emitPreviewHealthUpdate
+} from "../services/previewHealthService.js";
 import { logger } from "../utils/logger.js";
 
 const router = express.Router();
 
 let previewCloserOverride = null;
+let previewHealthRunnerOverride = null;
+let previewContainerRestarterOverride = null;
 
 export function setPreviewDetailsCloser(fn) {
   previewCloserOverride = fn || null;
@@ -24,6 +31,19 @@ export function setPreviewDetailsCloser(fn) {
 
 export function resetPreviewDetailsCloser() {
   previewCloserOverride = null;
+}
+
+export function setPreviewHealthRunnerOverride(fn) {
+  previewHealthRunnerOverride = fn || null;
+}
+
+export function setPreviewContainerRestarterOverride(fn) {
+  previewContainerRestarterOverride = fn || null;
+}
+
+export function resetPreviewHealthOverrides() {
+  previewHealthRunnerOverride = null;
+  previewContainerRestarterOverride = null;
 }
 
 function getPreviewCloser() {
@@ -172,6 +192,18 @@ export async function handleGetPreviewDetails(req, res) {
           .catch(() => [])) || [];
     }
 
+    let healthChecks = [];
+    if (typeof prisma.previewHealthCheck?.findMany === "function") {
+      healthChecks =
+        (await prisma.previewHealthCheck
+          .findMany({
+            where: { previewId: preview.id },
+            orderBy: { checkedAt: "desc" },
+            take: 20
+          })
+          .catch(() => [])) || [];
+    }
+
     return res.json({
       preview: formatPreviewDto(preview),
       project: serializeProjectSafe({
@@ -184,7 +216,8 @@ export async function handleGetPreviewDetails(req, res) {
       annotations,
       annotationCount: annotations.length,
       domains,
-      aliases
+      aliases,
+      healthChecks
     });
   } catch (err) {
     logger.error("Failed to load preview details", { previewId: req.params?.id, err });
@@ -543,7 +576,210 @@ export async function handleDeletePreviewAnnotation(req, res) {
   }
 }
 
+/**
+ * GET /api/previews/:id/health
+ * Returns current runtime health snapshot and recent health check history.
+ */
+export async function handleGetPreviewHealth(req, res) {
+  try {
+    const preview = await loadAuthorizedPreview(req, res, "VIEWER");
+    if (!preview) return;
+
+    const parsedLimit = Number.parseInt(req.query?.limit, 10);
+    const limit = Number.isInteger(parsedLimit) && parsedLimit >= 1 ? Math.min(parsedLimit, 100) : 30;
+
+    let checks = [];
+    if (typeof prisma.previewHealthCheck?.findMany === "function") {
+      checks =
+        (await prisma.previewHealthCheck
+          .findMany({
+            where: { previewId: preview.id },
+            orderBy: { checkedAt: "desc" },
+            take: limit
+          })
+          .catch(() => [])) || [];
+    }
+
+    return res.json({
+      preview: formatPreviewDto(preview),
+      healthCheckPath: preview.project?.healthCheckPath || "/",
+      autoRestartUnhealthy: preview.project?.autoRestartUnhealthy !== false,
+      checks
+    });
+  } catch (err) {
+    logger.error("Failed to load preview health", { previewId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_load_preview_health" });
+  }
+}
+
+/**
+ * POST /api/previews/:id/health-check
+ * Triggers an immediate on-demand health check for a live preview container.
+ */
+export async function handleRunPreviewHealthCheck(req, res) {
+  try {
+    const preview = await loadAuthorizedPreview(req, res, "DEVELOPER");
+    if (!preview) return;
+
+    if (preview.status !== "live") {
+      return res.status(409).json({
+        error: "preview_not_live",
+        message: "Health checks can only run on live previews."
+      });
+    }
+
+    const runner = previewHealthRunnerOverride || recordAndApplyPreviewHealth;
+    const result = await runner(preview, { client: prisma });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PREVIEW_HEALTH_CHECK_TRIGGERED",
+      resourceType: "Preview",
+      resourceId: preview.id,
+      status: "SUCCESS",
+      metadata: {
+        projectId: preview.projectId,
+        healthStatus: result?.healthStatus || "UNKNOWN",
+        latencyMs: result?.healthLatencyMs ?? null
+      }
+    });
+
+    const refreshed =
+      (await prisma.preview.findUnique({ where: { id: preview.id } }).catch(() => null)) || {
+        ...preview,
+        ...result
+      };
+
+    return res.json({
+      ok: true,
+      result,
+      preview: formatPreviewDto(refreshed)
+    });
+  } catch (err) {
+    logger.error("Failed to execute preview health check", { previewId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_run_health_check" });
+  }
+}
+
+/**
+ * POST /api/previews/:id/restart
+ * Manually restarts a live preview's Docker container and records updated health status.
+ */
+export async function handleRestartPreviewContainer(req, res) {
+  try {
+    const preview = await loadAuthorizedPreview(req, res, "DEVELOPER");
+    if (!preview) return;
+
+    if (preview.status !== "live" || !preview.containerName) {
+      return res.status(409).json({
+        error: "preview_cannot_restart",
+        message: "Only live previews with an assigned container can be restarted."
+      });
+    }
+
+    const restarter = previewContainerRestarterOverride || restartUnhealthyContainer;
+    const restartResult = await restarter(preview);
+    const checkedAt = new Date();
+    const restarted = Boolean(restartResult?.restarted);
+    const nextHealthStatus = restarted ? "HEALTHY" : "UNHEALTHY";
+    const nextRestartCount = (preview.restartCount || 0) + (restarted ? 1 : 0);
+    const nextLatencyMs =
+      typeof restartResult?.elapsedMs === "number" ? restartResult.elapsedMs : null;
+    const nextError = restarted ? null : restartResult?.error || "Manual container restart failed";
+
+    let checkRecord = null;
+    if (typeof prisma.previewHealthCheck?.create === "function") {
+      checkRecord = await prisma.previewHealthCheck
+        .create({
+          data: {
+            previewId: preview.id,
+            status: nextHealthStatus,
+            containerRunning: restarted,
+            containerState: restarted ? "running" : "exited",
+            httpStatus: restartResult?.status ?? null,
+            latencyMs: nextLatencyMs,
+            errorMessage: nextError,
+            checkedAt
+          }
+        })
+        .catch(() => null);
+    }
+
+    const updated =
+      (await prisma.preview
+        .update({
+          where: { id: preview.id },
+          data: {
+            healthStatus: nextHealthStatus,
+            lastHealthCheckAt: checkedAt,
+            healthLatencyMs: nextLatencyMs,
+            healthError: nextError,
+            consecutiveHealthFailures: restarted ? 0 : (preview.consecutiveHealthFailures || 0) + 1,
+            restartCount: nextRestartCount,
+            ...(restarted ? { lastHealthyAt: checkedAt } : {})
+          }
+        })
+        .catch(() => null)) || {
+        ...preview,
+        healthStatus: nextHealthStatus,
+        lastHealthCheckAt: checkedAt,
+        restartCount: nextRestartCount,
+        healthError: nextError
+      };
+
+    emitPreviewHealthUpdate(preview.id, preview.project?.userId || null, {
+      previewId: preview.id,
+      projectId: preview.projectId,
+      prNumber: preview.prNumber,
+      healthStatus: nextHealthStatus,
+      lastHealthCheckAt: checkedAt.toISOString(),
+      healthLatencyMs: nextLatencyMs,
+      healthError: nextError,
+      restartCount: nextRestartCount,
+      restarted,
+      check: checkRecord
+    });
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "PREVIEW_CONTAINER_RESTARTED",
+      resourceType: "Preview",
+      resourceId: preview.id,
+      status: restarted ? "SUCCESS" : "FAILURE",
+      metadata: {
+        projectId: preview.projectId,
+        prNumber: preview.prNumber,
+        restarted,
+        restartCount: nextRestartCount,
+        error: nextError
+      }
+    });
+
+    if (!restarted) {
+      return res.status(502).json({
+        ok: false,
+        restarted: false,
+        error: "container_restart_failed",
+        message: nextError,
+        preview: formatPreviewDto(updated)
+      });
+    }
+
+    return res.json({
+      ok: true,
+      restarted: true,
+      preview: formatPreviewDto(updated)
+    });
+  } catch (err) {
+    logger.error("Failed to restart preview container", { previewId: req.params?.id, err });
+    return res.status(500).json({ error: "failed_to_restart_container" });
+  }
+}
+
 router.get("/:id", requireAuth, handleGetPreviewDetails);
+router.get("/:id/health", requireAuth, handleGetPreviewHealth);
+router.post("/:id/health-check", requireAuth, handleRunPreviewHealthCheck);
+router.post("/:id/restart", requireAuth, handleRestartPreviewContainer);
 router.patch("/:id/expiration", requireAuth, handleUpdatePreviewExpiration);
 router.post("/:id/cleanup", requireAuth, handleCleanupPreview);
 router.get("/:id/compare", requireAuth, handleComparePreviewBuilds);
