@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Layout, Menu, X, ArrowRight, BookOpen, Sparkles } from "lucide-react";
+import { Layout, Menu, X, ArrowRight, Github } from "lucide-react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { API_BASE_URL } from "../api.js"; 
+import { API_BASE_URL } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
 export default function Navbar() {
@@ -11,20 +11,27 @@ export default function Navbar() {
   const isLoggedIn = !!token;
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  
+
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 20);
     };
-
-    window.addEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close mobile menu when changing route
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   const handleAuthAction = () => {
     if (isLoggedIn) {
@@ -39,30 +46,26 @@ export default function Navbar() {
   const handleLogoClick = (e) => {
     if (isLandingPage) {
       e.preventDefault();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
 
-  const handleFeaturesClick = (e) => {
+  const handleSectionLink = (e, sectionId) => {
+    setMobileMenuOpen(false);
     if (isLandingPage) {
       e.preventDefault();
-      const el = document.getElementById("features");
+      const el = document.getElementById(sectionId);
       if (el) {
         el.scrollIntoView({ behavior: "smooth" });
       }
-    }
-    setMobileMenuOpen(false);
-  };
-
-  const handleWorkflowClick = (e) => {
-    if (isLandingPage) {
+    } else {
       e.preventDefault();
-      const el = document.getElementById("workflow");
-      if (el) {
-        el.scrollIntoView({ behavior: "smooth" });
-      }
+      navigate("/");
+      setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 120);
     }
-    setMobileMenuOpen(false);
   };
 
   return (
@@ -70,20 +73,18 @@ export default function Navbar() {
       aria-label="Main navigation"
       className={`fixed top-0 z-50 w-full transition-all duration-300 ${
         isScrolled || mobileMenuOpen
-          ? "bg-white/90 backdrop-blur-xl border-b border-gray-200/80 shadow-xs supports-[backdrop-filter]:bg-white/75" 
+          ? "bg-white/90 backdrop-blur-xl border-b border-neutral-200/80 shadow-xs supports-[backdrop-filter]:bg-white/75"
           : "bg-transparent border-b border-transparent"
       }`}
     >
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-        
-        {/* Semantic Accessible Logo */}
-        <Link 
-          to="/" 
+        <Link
+          to="/"
           onClick={handleLogoClick}
           aria-label="PreviewFlow homepage"
-          className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-gray-900 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-black rounded-lg"
+          className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-neutral-950 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 rounded-lg"
         >
-          <div className="p-1.5 bg-black text-white rounded-lg shadow-sm group-hover:bg-gray-800 transition-colors">
+          <div className="p-1.5 bg-neutral-950 text-white rounded-lg shadow-xs group-hover:bg-neutral-800 transition-colors">
             <Layout size={16} strokeWidth={2.5} />
           </div>
           <span>PreviewFlow</span>
@@ -91,24 +92,26 @@ export default function Navbar() {
 
         {/* Desktop Navigation */}
         <div className="hidden sm:flex items-center gap-8">
-          <a 
-            href="#features" 
-            onClick={handleFeaturesClick}
-            className="text-sm font-medium text-gray-600 hover:text-gray-950 transition-colors"
+          <a
+            href="/#features"
+            onClick={(e) => handleSectionLink(e, "features")}
+            className="text-sm font-medium text-neutral-600 hover:text-neutral-950 transition-colors"
           >
             Features
           </a>
-          <a 
-            href="#workflow" 
-            onClick={handleWorkflowClick}
-            className="text-sm font-medium text-gray-600 hover:text-gray-950 transition-colors"
+          <a
+            href="/#workflow"
+            onClick={(e) => handleSectionLink(e, "workflow")}
+            className="text-sm font-medium text-neutral-600 hover:text-neutral-950 transition-colors"
           >
             How it works
           </a>
-          <Link 
+          <Link
             to="/pricing"
             className={`text-sm font-medium transition-colors ${
-              location.pathname === "/pricing" ? "text-gray-950 font-semibold" : "text-gray-600 hover:text-gray-950"
+              location.pathname === "/pricing"
+                ? "text-neutral-950 font-semibold"
+                : "text-neutral-600 hover:text-neutral-950"
             }`}
           >
             Pricing
@@ -117,21 +120,20 @@ export default function Navbar() {
 
         {/* Desktop CTA & Mobile Toggle */}
         <div className="flex items-center gap-3">
-          <button 
+          <button
             type="button"
             onClick={handleAuthAction}
-            className="hidden sm:inline-flex text-sm font-medium px-5 py-2 bg-black text-white rounded-full hover:bg-gray-800 transition-all shadow-[0_2px_10px_rgba(0,0,0,0.1)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.15)] active:scale-95 hover:-translate-y-0.5"
+            className="hidden sm:inline-flex items-center gap-2 text-sm font-medium px-5 py-2 bg-neutral-950 text-white rounded-full hover:bg-neutral-800 transition-all shadow-xs active:scale-[0.98]"
           >
-            {isLoggedIn ? "Dashboard" : "Log In"}
+            {isLoggedIn ? "Open Dashboard" : "Log In"}
           </button>
 
-          {/* Mobile Hamburger Button */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileMenuOpen}
-            className="sm:hidden p-2 text-gray-700 hover:text-black hover:bg-gray-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-black"
+            className="sm:hidden p-2 text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
           >
             {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -140,38 +142,38 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="sm:hidden border-b border-gray-200 bg-white/95 backdrop-blur-xl px-6 pt-3 pb-6 animate-in slide-in-from-top-2 duration-200 shadow-xl">
-          <div className="flex flex-col gap-3">
+        <div className="sm:hidden border-b border-neutral-200 bg-white/95 backdrop-blur-xl px-6 pt-3 pb-6 animate-in slide-in-from-top-2 duration-200 shadow-xl">
+          <div className="flex flex-col gap-2">
             <a
-              href="#features"
-              onClick={handleFeaturesClick}
-              className="px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-black flex items-center justify-between"
+              href="/#features"
+              onClick={(e) => handleSectionLink(e, "features")}
+              className="px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 flex items-center justify-between"
             >
               <span>Features</span>
-              <ArrowRight size={14} className="text-gray-400" />
+              <ArrowRight size={14} className="text-neutral-400" />
             </a>
             <a
-              href="#workflow"
-              onClick={handleWorkflowClick}
-              className="px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-black flex items-center justify-between"
+              href="/#workflow"
+              onClick={(e) => handleSectionLink(e, "workflow")}
+              className="px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 flex items-center justify-between"
             >
               <span>How it works</span>
-              <ArrowRight size={14} className="text-gray-400" />
+              <ArrowRight size={14} className="text-neutral-400" />
             </a>
             <Link
               to="/pricing"
               onClick={() => setMobileMenuOpen(false)}
               className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center justify-between ${
                 location.pathname === "/pricing"
-                  ? "bg-gray-100 text-black font-semibold"
-                  : "text-gray-700 hover:bg-gray-100 hover:text-black"
+                  ? "bg-neutral-100 text-neutral-950 font-semibold"
+                  : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950"
               }`}
             >
               <span>Pricing</span>
-              <ArrowRight size={14} className="text-gray-400" />
+              <ArrowRight size={14} className="text-neutral-400" />
             </Link>
 
-            <div className="h-px bg-gray-200 my-1"></div>
+            <div className="h-px bg-neutral-200 my-1.5" />
 
             <button
               type="button"
@@ -179,10 +181,10 @@ export default function Navbar() {
                 setMobileMenuOpen(false);
                 handleAuthAction();
               }}
-              className="w-full py-3 bg-black text-white text-sm font-medium rounded-full shadow-md hover:bg-gray-800 transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 bg-neutral-950 text-white text-sm font-medium rounded-full shadow-sm hover:bg-neutral-800 transition-all flex items-center justify-center gap-2"
             >
-              <Sparkles size={16} />
-              {isLoggedIn ? "Go to Dashboard" : "Log In with GitHub"}
+              {isLoggedIn ? <Layout size={16} /> : <Github size={16} />}
+              {isLoggedIn ? "Open Dashboard" : "Log In with GitHub"}
             </button>
           </div>
         </div>

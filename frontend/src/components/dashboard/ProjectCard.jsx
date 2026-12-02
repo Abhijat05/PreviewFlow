@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import FrameworkBadge from "./FrameworkBadge.jsx";
 import PreviewHealthBadge from "../preview/PreviewHealthBadge.jsx";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 import { formatBytesToMB } from "../../lib/utils.js";
 
 function formatDuration(seconds) {
@@ -233,7 +234,7 @@ const DeploymentItem = React.memo(function DeploymentItem({
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider shrink-0 ${statusStyle.badge}`}
             >
               {statusStyle.icon}
-              <span>{statusStyle.label}</span>
+              <SafeTextMorph>{statusStyle.label}</SafeTextMorph>
             </span>
           </div>
         </div>
@@ -246,9 +247,9 @@ const DeploymentItem = React.memo(function DeploymentItem({
               rel="noopener noreferrer"
               className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 px-2.5 py-2 rounded-md transition-colors group/url"
             >
-              <span className="text-xs font-mono text-neutral-700 truncate group-hover/url:text-blue-600">
-                {pre.url.replace(/^https?:\/\//, "")}
-              </span>
+              <SafeTextMorph className="text-xs font-mono text-neutral-700 truncate group-hover/url:text-blue-600">
+                {copiedUrl ? "Copied to clipboard" : pre.url.replace(/^https?:\/\//, "")}
+              </SafeTextMorph>
               <ExternalLink className="w-3.5 h-3.5 text-neutral-400 group-hover/url:text-blue-600 shrink-0" />
             </a>
             <button

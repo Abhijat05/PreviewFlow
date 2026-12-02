@@ -1,5 +1,6 @@
 import React from "react";
 import { FolderGit2, Globe, Loader2, CheckCircle2 } from "lucide-react";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 function StatCell({ label, value, subtext, icon: Icon, highlight = false, loading = false }) {
   if (loading) {
@@ -19,9 +20,12 @@ function StatCell({ label, value, subtext, icon: Icon, highlight = false, loadin
         {Icon && <Icon className="w-3.5 h-3.5 text-neutral-400" />}
       </div>
       <div className="flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tracking-tight text-neutral-950 tabular-nums">
-          {value}
-        </span>
+        <SafeTextMorph
+          numbers
+          className="text-2xl font-semibold tracking-tight text-neutral-950 tabular-nums"
+        >
+          {String(value)}
+        </SafeTextMorph>
         {highlight && (
           <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
         )}

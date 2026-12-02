@@ -1,71 +1,102 @@
-import React from "react";
-import { Github, Twitter, Linkedin, Layout } from "lucide-react";
-import { Link } from "react-router-dom";
+import React, { useState } from "react";
+import { Github, Twitter, Linkedin, Layout, ShieldCheck } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [showSecurityNote, setShowSecurityNote] = useState(false);
+
+  const handleSectionNav = (e, sectionId) => {
+    e.preventDefault();
+    if (location.pathname === "/") {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: "smooth" });
+    } else {
+      navigate("/");
+      setTimeout(() => {
+        const el = document.getElementById(sectionId);
+        if (el) el.scrollIntoView({ behavior: "smooth" });
+      }, 120);
+    }
+  };
 
   return (
-    <footer className="bg-white pt-20 pb-12 w-full border-t border-gray-200">
+    <footer className="bg-white pt-20 pb-12 w-full border-t border-neutral-200">
       <div className="max-w-7xl mx-auto px-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-10 mb-16">
-          
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-10 mb-14">
           {/* Brand Column */}
           <div className="sm:col-span-2">
-            <Link 
-              to="/" 
-              className="inline-flex items-center gap-2 font-bold text-gray-900 mb-4 text-lg tracking-tight select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-black rounded-lg"
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 font-bold text-neutral-950 mb-4 text-lg tracking-tight select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 rounded-lg"
               aria-label="PreviewFlow home"
             >
-              <div className="p-1.5 bg-black text-white rounded-lg shadow-sm">
-                <Layout size={16} strokeWidth={3} />
+              <div className="p-1.5 bg-neutral-950 text-white rounded-lg shadow-xs">
+                <Layout size={16} strokeWidth={2.5} />
               </div>
               <span>PreviewFlow</span>
             </Link>
-            <p className="text-sm text-gray-600 mb-6 max-w-xs leading-relaxed font-normal">
-              Automated preview environments for every pull request. 
-              Ship faster with live, isolated branch deployments.
+            <p className="text-sm text-neutral-600 mb-6 max-w-xs leading-relaxed font-normal">
+              Automated Docker preview environments for GitHub pull requests, with live Socket.IO build logs and automatic PR teardown.
             </p>
             <div className="flex gap-3">
-              <SocialLink 
-                icon={<Github size={18} />} 
-                href="https://github.com" 
-                label="PreviewFlow on GitHub" 
+              <SocialLink
+                icon={<Github size={17} />}
+                href="https://github.com/AbhijatSinha05/pr-review"
+                label="PreviewFlow on GitHub"
               />
-              <SocialLink 
-                icon={<Twitter size={18} />} 
-                href="https://x.com" 
-                label="PreviewFlow on X (Twitter)" 
+              <SocialLink
+                icon={<Twitter size={17} />}
+                href="https://x.com"
+                label="PreviewFlow on X"
               />
-              <SocialLink 
-                icon={<Linkedin size={18} />} 
-                href="https://linkedin.com" 
-                label="PreviewFlow on LinkedIn" 
+              <SocialLink
+                icon={<Linkedin size={17} />}
+                href="https://linkedin.com"
+                label="PreviewFlow on LinkedIn"
               />
             </div>
           </div>
-          
+
           {/* Product Links */}
-          <div className="flex flex-col gap-4">
-            <h4 className="font-semibold text-gray-900 text-sm tracking-tight">Product</h4>
-            <ul className="flex flex-col gap-2.5 text-sm text-gray-600">
+          <div className="flex flex-col gap-3.5">
+            <h4 className="font-semibold text-neutral-950 text-sm tracking-tight">
+              Product
+            </h4>
+            <ul className="flex flex-col gap-2.5 text-sm text-neutral-600">
               <li>
-                <a href="#features" className="hover:text-black transition-colors duration-200">
+                <a
+                  href="/#features"
+                  onClick={(e) => handleSectionNav(e, "features")}
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
                   Features
                 </a>
               </li>
               <li>
-                <Link to="/pricing" className="hover:text-black transition-colors duration-200">
+                <Link
+                  to="/pricing"
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
                   Pricing
                 </Link>
               </li>
               <li>
-                <a href="#workflow" className="hover:text-black transition-colors duration-200">
+                <a
+                  href="/#workflow"
+                  onClick={(e) => handleSectionNav(e, "workflow")}
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
                   How it works
                 </a>
               </li>
               <li>
-                <a href="mailto:sales@previewflow.app?subject=Enterprise Inquiry" className="hover:text-black transition-colors duration-200">
+                <a
+                  href="mailto:sales@previewflow.app?subject=PreviewFlow Enterprise Inquiry"
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
                   Enterprise
                 </a>
               </li>
@@ -73,69 +104,94 @@ export default function Footer() {
           </div>
 
           {/* Resources Links */}
-          <div className="flex flex-col gap-4">
-            <h4 className="font-semibold text-gray-900 text-sm tracking-tight">Resources</h4>
-            <ul className="flex flex-col gap-2.5 text-sm text-gray-600">
+          <div className="flex flex-col gap-3.5">
+            <h4 className="font-semibold text-neutral-950 text-sm tracking-tight">
+              Resources
+            </h4>
+            <ul className="flex flex-col gap-2.5 text-sm text-neutral-600">
               <li>
-                <a href="#workflow" className="hover:text-black transition-colors duration-200">
-                  Documentation
+                <a
+                  href="/#workflow"
+                  onClick={(e) => handleSectionNav(e, "workflow")}
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
+                  Pipeline Overview
                 </a>
               </li>
               <li>
-                <a href="mailto:support@previewflow.app" className="hover:text-black transition-colors duration-200">
+                <a
+                  href="mailto:support@previewflow.app"
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
                   Contact Support
                 </a>
               </li>
               <li>
-                <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="hover:text-black transition-colors duration-200">
-                  GitHub Community
+                <a
+                  href="https://github.com/AbhijatSinha05/pr-review"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
+                  GitHub Repository
                 </a>
               </li>
               <li>
-                <a href="mailto:sales@previewflow.app" className="hover:text-black transition-colors duration-200">
+                <a
+                  href="mailto:sales@previewflow.app"
+                  className="hover:text-neutral-950 transition-colors duration-200"
+                >
                   Talk to Sales
                 </a>
               </li>
             </ul>
           </div>
 
-          {/* Legal Links */}
-          <div className="flex flex-col gap-4">
-            <h4 className="font-semibold text-gray-900 text-sm tracking-tight">Legal & Trust</h4>
-            <ul className="flex flex-col gap-2.5 text-sm text-gray-600">
+          {/* Security & Architecture */}
+          <div className="flex flex-col gap-3.5">
+            <h4 className="font-semibold text-neutral-950 text-sm tracking-tight">
+              Security
+            </h4>
+            <ul className="flex flex-col gap-2.5 text-sm text-neutral-600">
               <li>
-                <a href="#security" onClick={(e) => { e.preventDefault(); alert("Security: PreviewFlow uses ephemeral isolated Docker sandboxes. No user code is retained."); }} className="hover:text-black transition-colors duration-200">
-                  Security Overview
-                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowSecurityNote((prev) => !prev)}
+                  className="hover:text-neutral-950 transition-colors duration-200 text-left"
+                >
+                  Sandbox Architecture
+                </button>
               </li>
-              <li>
-                <span className="text-gray-500 text-xs py-1 inline-block">
-                  Privacy Policy (Standard)
-                </span>
+              <li className="text-neutral-500 text-xs">
+                HMAC-SHA256 Webhooks
               </li>
-              <li>
-                <span className="text-gray-500 text-xs py-1 inline-block">
-                  Terms of Service
-                </span>
+              <li className="text-neutral-500 text-xs">
+                Non-root 512MB Containers
               </li>
-              <li>
-                <span className="text-gray-500 text-xs py-1 inline-block">
-                  Cookie Preferences
-                </span>
+              <li className="text-neutral-500 text-xs">
+                Auto-Cleanup on PR Close
               </li>
             </ul>
           </div>
-
         </div>
-        
+
+        {showSecurityNote && (
+          <div className="mb-8 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-xs text-neutral-700 flex items-start gap-2.5">
+            <ShieldCheck size={15} className="text-emerald-600 mt-0.5 shrink-0" />
+            <span>
+              PreviewFlow verifies incoming GitHub webhook payloads with per-project HMAC-SHA256 secrets and runs preview containers with dropped Linux capabilities, non-root isolation, 512MB memory limits, and automatic teardown on PR close.
+            </span>
+          </div>
+        )}
+
         {/* Bottom Bar */}
-        <div className="border-t border-gray-200 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs font-medium text-gray-500">
-          <p>© {currentYear} PreviewFlow Inc. All rights reserved.</p>
-          
-          <div className="flex gap-6">
-            <span className="text-gray-500">SOC2 Type II Ready</span>
-            <span className="text-gray-300">•</span>
-            <span className="text-gray-500">99.9% Uptime SLA</span>
+        <div className="border-t border-neutral-200 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs font-medium text-neutral-500">
+          <p>© {currentYear} PreviewFlow. All rights reserved.</p>
+
+          <div className="flex flex-wrap justify-center gap-4 md:gap-6">
+            <span>Isolated Docker Sandboxes</span>
+            <span aria-hidden="true" className="text-neutral-300">·</span>
+            <span>HMAC-SHA256 Verified Webhooks</span>
           </div>
         </div>
       </div>
@@ -147,13 +203,13 @@ export default function Footer() {
 
 function SocialLink({ icon, href, label }) {
   return (
-    <a 
-      href={href} 
-      target="_blank" 
+    <a
+      href={href}
+      target="_blank"
       rel="noopener noreferrer"
       aria-label={label}
       title={label}
-      className="w-9 h-9 flex items-center justify-center rounded-full bg-gray-50 border border-gray-200 text-gray-600 hover:bg-black hover:border-black hover:text-white transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-black"
+      className="w-9 h-9 flex items-center justify-center rounded-full bg-neutral-50 border border-neutral-200 text-neutral-600 hover:bg-neutral-950 hover:border-neutral-950 hover:text-white transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
     >
       {icon}
     </a>
