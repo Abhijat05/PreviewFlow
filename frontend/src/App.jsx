@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { Agentation } from "agentation";
 
 import AuthSuccess from "./pages/AuthSuccess.jsx";
 import LandingPage from "./pages/LandingPage.jsx";
@@ -130,6 +131,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AppRoutes />
+      {import.meta.env.DEV && <Agentation />}
     </BrowserRouter>
   );
 }
