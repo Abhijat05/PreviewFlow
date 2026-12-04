@@ -1,16 +1,22 @@
 import React from "react";
 import {
+  Avatar,
   Badge,
   Bar,
   BrandMark,
   Button,
   Caret,
+  Chart,
+  Count,
   Divider,
+  Icon,
+  Meter,
   Prompt,
   Roll,
   Stage,
   States,
   Text,
+  Toast,
   Window,
   type Act,
 } from "./kit";
@@ -21,63 +27,69 @@ type BuildStatus = "Queued" | "Building" | "Healthy";
 type HeroState = {
   status: BuildStatus;
   termStep: number;
-  botShow: boolean;
+  durationSec: number;
+  cpuPct: number;
   copied: boolean;
-  sandboxMem: string;
+  healthy: boolean;
 };
 
 const INITIAL: HeroState = {
   status: "Queued",
   termStep: 1,
-  botShow: false,
+  durationSec: 0,
+  cpuPct: 0,
   copied: false,
-  sandboxMem: "512MB cap",
+  healthy: false,
 };
 
 const POSTER: HeroState = {
   status: "Healthy",
   termStep: 4,
-  botShow: true,
+  durationSec: 14,
+  cpuPct: 14,
   copied: false,
-  sandboxMem: "148MB / 512MB",
+  healthy: true,
 };
 
+const CPU_SERIES = [18, 26, 22, 34, 21, 16, 14];
+
 const REST = {
-  wide: { x: 460, y: 205 },
-  compact: { x: 255, y: 215 },
+  wide: { x: 460, y: 185 },
+  compact: { x: 265, y: 170 },
 };
 
 async function script(a: Act<HeroState>) {
   await a.wait(550);
 
-  // Beat 1: Webhook received -> container build begins
-  await a.set({ status: "Building", termStep: 2 });
-  await a.wait(700);
+  // Beat 1: Signed webhook received -> container build starts
+  await a.set({ status: "Building", termStep: 2, durationSec: 6 });
+  await a.wait(750);
 
-  // Beat 2: Vite detected, sandbox running
-  await a.set({ termStep: 3 });
+  // Beat 2: Vite template detected & sandbox running
+  await a.set({ termStep: 3, durationSec: 11 });
   await a.wait(850);
 
-  // Beat 3: Container passes health probe & bot posts URL to PR
+  // Beat 3: Health probe passes, telemetry sparkline draws, GitHub PR commented
   await a.set({
     status: "Healthy",
     termStep: 4,
-    sandboxMem: "148MB / 512MB",
-    botShow: true,
+    durationSec: 14,
+    cpuPct: 14,
+    healthy: true,
   });
   await a.wait(650);
 
-  // Beat 4: Cursor moves to Copy URL on the GitHub bot comment and clicks it
-  await a.move("bot-copy");
+  // Beat 4: Cursor moves to Copy URL on PR #142 and clicks
+  await a.move("copy-btn");
   await a.wait(280);
   await a.click();
   await a.set({ copied: true });
   await a.move("rest");
-  await a.wait(2100);
+  await a.wait(2200);
 
-  // Clean reset with no jump at loop seam
-  await a.set({ botShow: false, copied: false });
-  await a.wait(320);
+  // Reset cleanly with no jump at seam
+  await a.set({ copied: false });
+  await a.wait(280);
   await a.snap(INITIAL);
 }
 
@@ -90,9 +102,9 @@ function statusTone(status: BuildStatus) {
 export default function PreviewHeroStage() {
   return (
     <Stage
-      width={880}
-      height={410}
-      compact={{ below: 640, width: 358, height: 390 }}
+      width={920}
+      height={430}
+      compact={{ below: 640, width: 358, height: 396 }}
       initial={INITIAL}
       poster={POSTER}
       script={script}
@@ -101,182 +113,215 @@ export default function PreviewHeroStage() {
     >
       {(s, _rect, layout) => (
         <>
-          {/* Hero Workspace Window */}
           <Window
-            url="app.previewflow.dev/projects/web-app"
+            title="Pull requests"
+            url="app.previewflow.dev/web-app"
             urlShape="pill"
-            className="pf-window"
-          >
-            <div className="pf-shell">
-              {layout === "wide" && (
-                <aside className="pf-sidebar">
-                  <div className="pf-repo">
+            sidebarWidth={layout === "wide" ? 168 : undefined}
+            sidebar={
+              layout === "wide" ? (
+                <div className="pf-side">
+                  <div className="pf-side-brand">
                     <BrandMark brand="github" size={16} tile={false} />
-                    <Text className="pf-repo-name">web-app</Text>
+                    <Text className="pf-side-repo">web-app</Text>
                   </div>
 
-                  <div className="pf-nav">
-                    <div className="pf-nav-active">
+                  <div className="pf-side-nav">
+                    <div className="pf-side-active">
                       <span>Previews</span>
                       <Badge tone="neutral">2</Badge>
                     </div>
-                    <div className="pf-nav-item">
+                    <div className="pf-side-item">
                       <Bar w={12} h={12} r={3} tone={3} />
-                      <Bar w={64} h={7} tone={2} />
+                      <Bar w={68} h={6} tone={2} />
                     </div>
-                    <div className="pf-nav-item">
+                    <div className="pf-side-item">
                       <Bar w={12} h={12} r={3} tone={3} />
-                      <Bar w={52} h={7} tone={2} />
+                      <Bar w={54} h={6} tone={2} />
+                    </div>
+                    <div className="pf-side-item">
+                      <Bar w={12} h={12} r={3} tone={3} />
+                      <Bar w={60} h={6} tone={2} />
                     </div>
                   </div>
 
-                  <div className="pf-sidebar-foot">
-                    <Bar w={46} h={6} tone={2} />
-                    <Bar w={86} h={6} tone={3} />
-                  </div>
-                </aside>
-              )}
-
-              <div className="pf-main">
-                <div className="pf-main-head">
-                  <div>
-                    <div className="pf-main-title">Pull request previews</div>
-                    <div className="pf-main-sub">
-                      Isolated Docker containers · HMAC-SHA256 verified
+                  <div className="pf-side-quota">
+                    <div className="pf-side-quota-row">
+                      <span>Build slots</span>
+                      <span style={{ fontFamily: "var(--ss-mono)" }}>2 / 3</span>
                     </div>
+                    <Meter value={s.status === "Building" ? 1 : 0.66} tone="accent" />
                   </div>
-                  {layout === "wide" && (
-                    <Badge tone="neutral">Vite · node:18-alpine</Badge>
-                  )}
                 </div>
+              ) : undefined
+            }
+            toolbar={
+              layout === "wide" ? (
+                <div className="pf-toolbar-meta">
+                  <Badge tone="neutral">Vite · node:18-alpine</Badge>
+                </div>
+              ) : undefined
+            }
+            className="pf-window"
+          >
+            <div className="pf-main">
+              <div className="pf-subhead">
+                <span className="pf-subhead-label">
+                  Isolated 512MB sandboxes · HMAC-SHA256 webhooks
+                </span>
+                {layout === "wide" && (
+                  <span className="pf-subhead-label" style={{ fontFamily: "var(--ss-mono)" }}>
+                    2 active
+                  </span>
+                )}
+              </div>
 
-                <div className="pf-pr-list">
-                  {/* Focal PR #142 row */}
-                  <div
-                    className="pf-pr-card"
-                    data-active={s.status === "Healthy"}
-                    data-target="pr-row"
-                  >
-                    <div className="pf-pr-top">
-                      <div className="pf-pr-id">
+              <div className="pf-list">
+                {/* Focal PR #142 */}
+                <div className="pf-row-card" data-focal="true" data-target="pr-row">
+                  <div className="pf-row-top">
+                    <div className="pf-row-left">
+                      <Avatar name="Abhijat" tone="accent" size={22} />
+                      <div className="pf-row-title">
                         <span className="pf-pr-num">PR #142</span>
-                        <span className="pf-pr-branch">feat/roobert-type</span>
+                        <span className="pf-branch">feat/roobert-type</span>
                       </div>
+                    </div>
+
+                    <div className="pf-row-right">
                       <Badge tone={statusTone(s.status)} dot>
                         <Roll>{s.status}</Roll>
                       </Badge>
-                    </div>
-
-                    <div className="pf-pr-bottom">
-                      <div className="pf-pr-meta">
-                        <span>a1b2c3d</span>
-                        <Divider vertical inset={2} />
-                        <Roll>{s.sandboxMem}</Roll>
-                      </div>
-                      <span className="pf-url-text" style={{ color: "var(--ss-text-strong)" }}>
-                        pr-142.previewflow.app
-                      </span>
+                      <Button
+                        variant={s.copied ? "primary" : "secondary"}
+                        size="small"
+                        data-target="copy-btn"
+                        data-cursor="pointer"
+                      >
+                        <States
+                          value={s.copied ? "copied" : "copy"}
+                          states={{
+                            copy: "Copy URL",
+                            copied: "Copied",
+                          }}
+                        />
+                      </Button>
                     </div>
                   </div>
 
-                  {/* Settled context row */}
-                  {layout === "wide" && (
-                    <div className="pf-pr-card">
-                      <div className="pf-pr-top">
-                        <div className="pf-pr-id">
-                          <span className="pf-pr-num">PR #139</span>
-                          <span className="pf-pr-branch">fix/webhook-hmac</span>
-                        </div>
-                        <Badge tone="success" dot>
-                          Healthy
-                        </Badge>
-                      </div>
-                      <div className="pf-pr-bottom">
-                        <div className="pf-pr-meta">
-                          <span>9e4f110</span>
+                  <div className="pf-row-sub">
+                    <div className="pf-row-metrics">
+                      <span>a1b2c3d</span>
+                      <Divider vertical inset={2} />
+                      <span>
+                        <Count value={s.durationSec} duration={500} />s
+                      </span>
+                      {layout === "wide" && (
+                        <>
                           <Divider vertical inset={2} />
-                          <span>112MB / 512MB</span>
-                        </div>
-                        <span className="pf-url-text" style={{ color: "var(--ss-text)" }}>
-                          pr-139.previewflow.app
-                        </span>
-                      </div>
+                          <div className="pf-spark-wrap">
+                            <span>
+                              CPU <Count value={s.cpuPct} duration={500} />%
+                            </span>
+                            <Chart
+                              data={CPU_SERIES}
+                              width={52}
+                              height={16}
+                              show={s.healthy}
+                              area
+                              dot
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
-                  )}
 
-                  {/* Bottom filler row cropped cleanly by window edge */}
-                  {layout === "wide" && (
-                    <div className="pf-pr-card" data-crop>
-                      <div className="pf-pr-top">
-                        <div className="pf-pr-id">
-                          <Bar w={52} h={8} tone={3} />
-                          <Bar w={92} h={16} r={5} tone={2} />
-                        </div>
-                        <Bar w={56} h={18} r={9} tone={2} />
+                    <span className="pf-url-pill">pr-142.previewflow.app</span>
+                  </div>
+                </div>
+
+                {/* Neighbor real rows so the pane is populated cleanly */}
+                <div className="pf-row-card">
+                  <div className="pf-row-top">
+                    <div className="pf-row-left">
+                      <Avatar name="Maya" size={22} />
+                      <div className="pf-row-title">
+                        <span className="pf-pr-num">PR #139</span>
+                        <span className="pf-branch">fix/webhook-hmac</span>
                       </div>
                     </div>
-                  )}
+                    <div className="pf-row-right">
+                      <Badge tone="success" dot>
+                        Healthy
+                      </Badge>
+                    </div>
+                  </div>
                 </div>
+
+                {/* Cropped filler rows under the lower-right satellite */}
+                {layout === "wide" && (
+                  <div className="pf-row-card" data-crop>
+                    <div className="pf-row-top">
+                      <div className="pf-row-left">
+                        <Bar w={22} h={22} r={11} tone={2} />
+                        <Bar w={52} h={8} tone={3} />
+                        <Bar w={104} h={16} r={5} tone={2} />
+                      </div>
+                      <Bar w={58} h={18} r={9} tone={2} />
+                    </div>
+                  </div>
+                )}
+
+                {layout === "wide" && (
+                  <div className="pf-row-card" data-crop>
+                    <div className="pf-row-top">
+                      <div className="pf-row-left">
+                        <Bar w={22} h={22} r={11} tone={2} />
+                        <Bar w={48} h={8} tone={3} />
+                        <Bar w={86} h={16} r={5} tone={2} />
+                      </div>
+                      <Bar w={58} h={18} r={9} tone={2} />
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* Anchored Toast confirmation when URL is copied */}
+              {layout === "wide" && (
+                <div className="pf-toast-slot">
+                  <Toast show={s.copied} icon={<Icon name="check" size={13} />}>
+                    Preview URL copied for PR #142
+                  </Toast>
+                </div>
+              )}
             </div>
           </Window>
 
-          {/* Satellite 1: Isolated Build Terminal (wide view) */}
-          {layout === "wide" && (
-            <Window
-              chrome="terminal"
-              title="previewflow-runner — docker"
-              className="pf-terminal"
-            >
-              <div className="pf-terminal-body">
-                <Prompt path="~/web-app">git push origin feat/roobert-type</Prompt>
-                <div className="pf-term-line dim" data-show={s.termStep >= 1}>
-                  remote: webhook signature verified
-                </div>
-                <div className="pf-term-line" data-show={s.termStep >= 2}>
-                  ▸ Detected Vite · 512MB / 1 vCPU sandbox
-                </div>
+          {/* Single Satellite: Docker Build Terminal straddling lower-right margin */}
+          <Window
+            chrome="terminal"
+            title={layout === "wide" ? "previewflow-runner — docker" : "runner — docker"}
+            className="pf-terminal"
+          >
+            <div className="pf-terminal-body">
+              <Prompt path="~/web-app">git push origin feat/roobert-type</Prompt>
+              <div className="pf-term-line dim" data-show={s.termStep >= 1}>
+                remote: HMAC-SHA256 signature verified
+              </div>
+              <div className="pf-term-line" data-show={s.termStep >= 2}>
+                ▸ Detected Vite · 512MB / 1 vCPU sandbox
+              </div>
+              {layout === "wide" && (
                 <div className="pf-term-line" data-show={s.termStep >= 3}>
-                  ▸ Streaming build logs via Socket.IO...
+                  ▸ Streaming stdout via Socket.IO...
                 </div>
-                <div className="pf-term-line ok" data-show={s.termStep >= 4}>
-                  ✓ Healthy on :4173 · comment posted
-                  <Caret />
-                </div>
+              )}
+              <div className="pf-term-line ok" data-show={s.termStep >= 4}>
+                ✓ Healthy on :4173 · PR #142 commented
+                <Caret />
               </div>
-            </Window>
-          )}
-
-          {/* Satellite 2: Automated GitHub PR Comment */}
-          <div className="pf-bot-sat" data-show={s.botShow}>
-            <div className="pf-bot-head">
-              <div className="pf-bot-author">
-                <BrandMark brand="github" size={14} tile={false} />
-                <span>PreviewFlow Bot</span>
-              </div>
-              <Badge tone="success">PR #142</Badge>
             </div>
-            <div className="pf-bot-msg">
-              Preview container is running for commit <span style={{ fontFamily: "var(--ss-mono)" }}>a1b2c3d</span>.
-            </div>
-            <div className="pf-bot-foot">
-              <div className="pf-bot-url">https://pr-142.previewflow.app</div>
-              <Button
-                variant={s.copied ? "primary" : "secondary"}
-                size="small"
-                data-target="bot-copy"
-                data-cursor="pointer"
-              >
-                <States
-                  value={s.copied ? "copied" : "copy"}
-                  states={{
-                    copy: "Copy URL",
-                    copied: "Copied",
-                  }}
-                />
-              </Button>
-            </div>
-          </div>
+          </Window>
 
           <span
             data-target="rest"

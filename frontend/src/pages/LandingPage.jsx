@@ -1,24 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Activity,
   ArrowRight,
   BookOpen,
   Box,
-  Check,
-  ChevronRight,
   Code2,
-  Copy,
   Github,
-  GitPullRequest,
-  Globe,
-  HeartPulse,
   Layout,
   Mail,
   Server,
   ShieldCheck,
-  Terminal,
-  Trash2,
   X,
   Zap,
 } from "lucide-react";
@@ -26,17 +17,13 @@ import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
 import Toast from "../components/Toast.jsx";
 import PreviewHeroStage from "../components/stageshow/PreviewHeroStage.tsx";
+import PreviewWorkflowShowcase from "../components/stageshow/PreviewWorkflowShowcase.tsx";
+import PreviewFeatureBento from "../components/stageshow/PreviewFeatureBento.tsx";
 import { SafeTextMorph } from "../components/ui/text-morph.jsx";
-import { cn } from "../lib/utils.js";
 import { API_BASE_URL } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
 const DETECTED_RUNTIMES = ["Vite", "Next.js", "Node.js", "Static HTML", "Dockerfiles"];
-const WORKFLOW_BUILD_STEPS = [
-  "Detecting Vite config...",
-  "Building 512MB container...",
-  "Container healthy on :4173",
-];
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -44,8 +31,6 @@ export default function LandingPage() {
   const isLoggedIn = !!token;
 
   const [runtimeIndex, setRuntimeIndex] = useState(0);
-  const [buildStepIndex, setBuildStepIndex] = useState(0);
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [showDocsModal, setShowDocsModal] = useState(false);
   const [showContactModal, setShowContactModal] = useState(false);
   const [contactEmail, setContactEmail] = useState("");
@@ -56,12 +41,8 @@ export default function LandingPage() {
     const runtimeTimer = setInterval(() => {
       setRuntimeIndex((prev) => (prev + 1) % DETECTED_RUNTIMES.length);
     }, 2600);
-    const buildTimer = setInterval(() => {
-      setBuildStepIndex((prev) => (prev + 1) % WORKFLOW_BUILD_STEPS.length);
-    }, 2200);
     return () => {
       clearInterval(runtimeTimer);
-      clearInterval(buildTimer);
     };
   }, []);
 
@@ -86,12 +67,7 @@ export default function LandingPage() {
   };
 
   const handleCopyPreviewUrl = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText("https://pr-123.previewflow.app");
-    }
-    setCopiedUrl(true);
     setToast({ message: "Preview URL copied to clipboard.", type: "success" });
-    setTimeout(() => setCopiedUrl(false), 2000);
   };
 
   const handleContactSubmit = (e) => {
@@ -107,7 +83,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 font-sans selection:bg-neutral-950 selection:text-white relative overflow-x-hidden">
+    <div className="min-h-screen bg-white text-neutral-900 font-sans selection:bg-neutral-950 selection:text-white relative overflow-x-clip">
       <Navbar />
 
       <main className="flex flex-col items-center w-full">
@@ -198,153 +174,29 @@ export default function LandingPage() {
         {/* --- WORKFLOW PIPELINE --- */}
         <section
           id="workflow"
-          className="w-full bg-neutral-50/70 py-28 border-y border-neutral-200 relative overflow-hidden"
+          className="w-full bg-neutral-50/70 py-24 border-y border-neutral-200 relative overflow-x-clip"
         >
           <div className="max-w-6xl mx-auto px-6 relative z-10">
-            <div className="text-center mb-16 max-w-2xl mx-auto">
-              <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-4">
+            <div className="mb-12 max-w-2xl">
+              <p className="text-[11px] font-mono font-semibold uppercase tracking-widest text-neutral-500 mb-3">
+                How it works
+              </p>
+              <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-3">
                 From git push to a live preview
               </h2>
-              <p className="text-neutral-600 text-lg">
-                Each pull request update runs through the same three-step pipeline.
+              <p className="text-neutral-600 text-lg leading-relaxed">
+                Scroll through the pipeline or select a stage to trace from webhook verification to container teardown.
               </p>
             </div>
 
-            <div className="flex flex-col lg:flex-row items-stretch justify-center gap-5 relative">
-              <WorkflowCard
-                step="01"
-                title="Open or update a PR"
-                desc="GitHub sends a signed webhook to PreviewFlow as soon as you open a pull request or push a new commit."
-              >
-                <div className="w-full h-36 bg-white rounded-xl border border-neutral-200 shadow-xs flex flex-col overflow-hidden">
-                  <div className="bg-neutral-50 border-b border-neutral-100 px-3 py-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="bg-emerald-600 text-white p-0.5 rounded-sm">
-                        <GitPullRequest size={11} />
-                      </span>
-                      <span className="text-[11px] font-semibold text-neutral-800">
-                        Pull Request #123
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
-                      Open
-                    </span>
-                  </div>
-                  <div className="p-3.5 flex flex-col justify-between flex-1">
-                    <div>
-                      <p className="text-xs font-semibold text-neutral-900">
-                        feat: add live resource telemetry
-                      </p>
-                      <p className="text-[11px] text-neutral-500 mt-0.5">
-                        HMAC-SHA256 signature verified
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[10px] text-neutral-600 font-mono">
-                      <span className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-100 truncate">
-                        feat/telemetry
-                      </span>
-                      <ArrowRight size={9} className="shrink-0 text-neutral-400" />
-                      <span className="bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded border border-neutral-200">
-                        main
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </WorkflowCard>
-
-              <div className="hidden lg:flex flex-col justify-center text-neutral-300">
-                <ChevronRight size={28} strokeWidth={1.5} />
-              </div>
-              <div className="flex lg:hidden justify-center text-neutral-300 py-1">
-                <ChevronRight size={22} className="rotate-90" strokeWidth={1.5} />
-              </div>
-
-              <WorkflowCard
-                step="02"
-                title="Build in an isolated container"
-                desc="PreviewFlow detects your framework, builds inside a resource-capped Docker sandbox, and streams stdout live."
-              >
-                <div className="w-full h-36 bg-[#111214] rounded-xl border border-neutral-800 shadow-inner flex flex-col p-3 font-mono text-[11px] overflow-hidden relative">
-                  <div className="text-neutral-400 mb-2.5 flex justify-between border-b border-neutral-800 pb-1.5">
-                    <span>Build #841</span>
-                    <span className="text-emerald-400 flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                      <SafeTextMorph>{WORKFLOW_BUILD_STEPS[buildStepIndex]}</SafeTextMorph>
-                    </span>
-                  </div>
-                  <div className="space-y-1.5 text-[10.5px]">
-                    <div className="flex gap-2 text-neutral-300">
-                      <span className="text-blue-400">$</span>
-                      <span>git fetch origin pull/123/head</span>
-                    </div>
-                    <div className="flex gap-2 text-neutral-300">
-                      <span className="text-blue-400">$</span>
-                      <span>docker build --memory 512m --cpus 1.0</span>
-                    </div>
-                    <div className="flex gap-2 text-emerald-300">
-                      <span>✓</span>
-                      <span>Listening on isolated port :4173</span>
-                    </div>
-                  </div>
-                </div>
-              </WorkflowCard>
-
-              <div className="hidden lg:flex flex-col justify-center text-neutral-300">
-                <ChevronRight size={28} strokeWidth={1.5} />
-              </div>
-              <div className="flex lg:hidden justify-center text-neutral-300 py-1">
-                <ChevronRight size={22} className="rotate-90" strokeWidth={1.5} />
-              </div>
-
-              <WorkflowCard
-                step="03"
-                title="Review on a live URL"
-                desc="Our bot comments the live URL on your pull request. When the PR merges or closes, the container is removed."
-              >
-                <div className="w-full h-36 bg-white rounded-xl border border-neutral-200 shadow-xs flex flex-col p-3.5 justify-between">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full bg-neutral-950 flex items-center justify-center text-white shrink-0">
-                        <Layout size={12} />
-                      </div>
-                      <span className="text-xs font-semibold text-neutral-900">
-                        PreviewFlow Bot
-                      </span>
-                    </div>
-                    <span className="bg-neutral-100 text-neutral-700 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-neutral-200">
-                      Bot
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] text-neutral-600 leading-snug">
-                    Preview ready for commit <span className="font-mono text-neutral-800">a1b2c3d</span>.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyPreviewUrl}
-                    className="w-full text-left bg-neutral-50 text-blue-700 px-2.5 py-2 rounded-lg border border-neutral-200 font-mono text-[11px] cursor-pointer hover:bg-blue-50/60 hover:border-blue-200 flex items-center justify-between gap-2 group transition-colors"
-                    title="Click to copy preview URL"
-                  >
-                    <SafeTextMorph className="truncate">
-                      {copiedUrl ? "Copied to clipboard" : "https://pr-123.previewflow.app"}
-                    </SafeTextMorph>
-                    {copiedUrl ? (
-                      <Check size={13} className="text-emerald-600 shrink-0" />
-                    ) : (
-                      <Copy size={13} className="text-neutral-400 group-hover:text-blue-600 shrink-0" />
-                    )}
-                  </button>
-                </div>
-              </WorkflowCard>
-            </div>
+            <PreviewWorkflowShowcase onCopyUrl={handleCopyPreviewUrl} />
           </div>
         </section>
 
-        {/* --- FEATURES GRID --- */}
+        {/* --- FEATURES BENTO SHOWCASE --- */}
         <section id="features" className="w-full bg-white relative z-10">
-          <div className="max-w-7xl mx-auto py-24 px-6">
-            <div className="mb-16 md:text-center max-w-2xl mx-auto">
+          <div className="max-w-6xl mx-auto py-24 px-6">
+            <div className="mb-14 md:text-center max-w-2xl mx-auto">
               <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-4">
                 Built for pull request reviews
               </h2>
@@ -352,7 +204,7 @@ export default function LandingPage() {
                 Container isolation, live build telemetry, and automatic cleanup in one place.
               </p>
             </div>
-            <FeaturesSectionWithHoverEffects />
+            <PreviewFeatureBento />
           </div>
         </section>
 
@@ -580,105 +432,6 @@ function TechBadge({ icon, label }) {
     <div className="flex items-center gap-2 text-sm font-medium text-neutral-700">
       {icon}
       <span>{label}</span>
-    </div>
-  );
-}
-
-function FeaturesSectionWithHoverEffects() {
-  const features = [
-    {
-      title: "GitHub Webhooks & Bot",
-      description:
-        "Connect via GitHub OAuth, verify payloads with HMAC-SHA256 signatures, and post live URLs on every PR.",
-      icon: <Github className="w-5 h-5" />,
-    },
-    {
-      title: "Framework Auto-Detection",
-      description:
-        "Detects Vite, Next.js, Node.js, static HTML, or custom Dockerfiles and maps the right container port.",
-      icon: <Zap className="w-5 h-5" />,
-    },
-    {
-      title: "Isolated Docker Sandboxes",
-      description:
-        "Each preview runs inside a non-root container capped at 512MB RAM and 1 vCPU with dropped capabilities.",
-      icon: <ShieldCheck className="w-5 h-5" />,
-    },
-    {
-      title: "Live Socket.IO Build Logs",
-      description:
-        "Watch build stdout and stderr stream line by line in the browser terminal with ANSI formatting and search.",
-      icon: <Terminal className="w-5 h-5" />,
-    },
-    {
-      title: "Health Probes & Auto-Restart",
-      description:
-        "Set custom HTTP probe paths per project so failing containers restart before reviewers open the preview.",
-      icon: <HeartPulse className="w-5 h-5" />,
-    },
-    {
-      title: "Container Resource Telemetry",
-      description:
-        "Monitor live CPU, memory, and network I/O for every running preview container from the metrics panel.",
-      icon: <Activity className="w-5 h-5" />,
-    },
-    {
-      title: "Custom Domains & Aliases",
-      description:
-        "Map custom hostnames, deployment aliases, and environment-scoped variables across preview branches.",
-      icon: <Globe className="w-5 h-5" />,
-    },
-    {
-      title: "Automatic PR Cleanup",
-      description:
-        "Merging or closing a pull request stops the container, releases its host port, and removes temporary files.",
-      icon: <Trash2 className="w-5 h-5" />,
-    },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 relative z-10 border-t border-l border-neutral-200 bg-white rounded-2xl overflow-hidden shadow-xs">
-      {features.map((feature, index) => (
-        <Feature key={feature.title} {...feature} index={index} />
-      ))}
-    </div>
-  );
-}
-
-const Feature = ({ title, description, icon }) => {
-  return (
-    <div
-      className={cn(
-        "flex flex-col border-b border-r border-neutral-200 py-9 relative group/feature bg-white hover:bg-neutral-50/80 transition-colors duration-200"
-      )}
-    >
-      <div className="mb-4 relative z-10 px-8 text-neutral-600 group-hover/feature:text-neutral-950 transition-colors">
-        {icon}
-      </div>
-      <h3 className="text-base font-bold mb-2 relative z-10 px-8 text-neutral-950 tracking-tight">
-        <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 group-hover/feature:h-7 w-1 rounded-tr-full rounded-br-full bg-neutral-200 group-hover/feature:bg-neutral-950 transition-all duration-200" />
-        <span className="group-hover/feature:translate-x-1.5 transition duration-200 inline-block">
-          {title}
-        </span>
-      </h3>
-      <p className="text-sm text-neutral-600 max-w-xs relative z-10 px-8 leading-relaxed">
-        {description}
-      </p>
-    </div>
-  );
-};
-
-function WorkflowCard({ step, title, desc, children }) {
-  return (
-    <div className="flex-1 w-full max-w-sm relative z-10 flex flex-col bg-white p-6 rounded-2xl border border-neutral-200 shadow-xs hover:shadow-md hover:border-neutral-300 transition-all duration-200">
-      <div className="mb-5">{children}</div>
-      <div className="flex items-center gap-2.5 mb-2.5">
-        <span className="text-[11px] font-bold text-white bg-neutral-950 w-6 h-6 rounded-full flex items-center justify-center font-mono">
-          {step}
-        </span>
-        <h3 className="text-lg font-bold text-neutral-950 tracking-tight">{title}</h3>
-      </div>
-      <p className="text-neutral-600 text-sm leading-relaxed">{desc}</p>
     </div>
   );
 }

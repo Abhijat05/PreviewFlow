@@ -1,0 +1,310 @@
+/* Scoped exclusively to PreviewFeatureBento */
+.pf-bento {
+  --pf-font: var(--font-sans, 'Roobert', 'Geist', system-ui, sans-serif);
+  --pf-mono: var(--font-mono, 'Geist Mono', ui-monospace, monospace);
+  --pf-border: #e5e5e3;
+  --pf-bg: #ffffff;
+  --pf-subtle: #fafaf9;
+  --pf-ink: #0a0a0b;
+  --pf-ink-2: #52525b;
+  container-type: inline-size;
+  font-family: var(--pf-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.pf-bento .pf-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--pf-border);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--pf-bg);
+}
+
+.pf-bento .pf-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--pf-bg);
+  border-bottom: 1px solid var(--pf-border);
+  overflow: hidden;
+  min-height: 310px;
+}
+
+.pf-bento .pf-cell:last-child {
+  border-bottom: 0;
+  min-height: 220px;
+}
+
+@container (min-width: 720px) {
+  .pf-bento .pf-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pf-bento .pf-cell {
+    border-right: 1px solid var(--pf-border);
+    min-height: 340px;
+  }
+
+  .pf-bento .pf-cell--hero {
+    grid-column: span 2;
+  }
+
+  .pf-bento .pf-cell--stat {
+    grid-column: span 1;
+    border-right: 0;
+  }
+
+  .pf-bento .pf-cell--diagram {
+    grid-column: span 1;
+  }
+
+  .pf-bento .pf-cell--health {
+    grid-column: span 2;
+    border-right: 0;
+  }
+
+  .pf-bento .pf-cell--stacks {
+    grid-column: span 3;
+    border-right: 0;
+    border-bottom: 0;
+    min-height: 210px;
+  }
+}
+
+.pf-bento .pf-copy {
+  margin: 0;
+  padding: 26px 28px 0;
+  max-width: 440px;
+  font-size: 16.5px;
+  line-height: 1.48;
+  letter-spacing: -0.014em;
+  color: var(--pf-ink-2);
+  text-wrap: pretty;
+  position: relative;
+  z-index: 2;
+}
+
+.pf-bento .pf-copy b {
+  font-weight: 600;
+  color: var(--pf-ink);
+}
+
+.pf-bento .pf-picture {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.pf-bento .pf-stage .ss-stage {
+  background: transparent;
+  --ss-font: var(--pf-font);
+  --ss-mono: var(--pf-mono);
+  --ss-accent: #18181b;
+  --ss-accent-soft: rgba(24, 24, 27, 0.08);
+  --ss-accent-text: #18181b;
+}
+
+/* Tile 1: Terminal hero pinned to bottom */
+.pf-bento .pf-term-win {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: -14px;
+  box-shadow: var(--ss-shadow-window);
+}
+
+.pf-bento .pf-term-body {
+  padding: 14px 16px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--pf-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.pf-bento .pf-term-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.pf-bento .pf-term-win[data-on="true"] .pf-term-line {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.pf-bento .pf-term-meter {
+  width: 116px;
+  flex-shrink: 0;
+}
+
+/* Tile 2: Big Stat */
+.pf-bento .pf-stat-box {
+  padding: 20px 28px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pf-bento .pf-stat-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #15803d;
+  letter-spacing: -0.01em;
+}
+
+.pf-bento .pf-stat-num {
+  font-size: clamp(44px, 5vw, 58px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--pf-ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-bento .pf-stat-unit {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--pf-ink-2);
+  margin-left: 6px;
+  letter-spacing: -0.02em;
+}
+
+.pf-bento .pf-stat-meta {
+  font-family: var(--pf-mono);
+  font-size: 11.5px;
+  color: var(--pf-ink-2);
+}
+
+/* Tile 3: Webhook Diagram */
+.pf-bento .pf-diag-node {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: var(--ss-shadow-card);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pf-ink);
+  white-space: nowrap;
+  transition: border-color 260ms ease, box-shadow 260ms ease;
+}
+
+.pf-bento .pf-diag-node--col {
+  min-width: 124px;
+  justify-content: center;
+}
+
+.pf-bento .pf-diag-node[data-lit="true"] {
+  border-color: rgba(21, 128, 61, 0.28);
+  box-shadow: 0 4px 14px rgba(21, 128, 61, 0.08);
+}
+
+.pf-bento .pf-diag-sub {
+  font-family: var(--pf-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--pf-ink-2);
+}
+
+/* Tile 4: Health Component (no window chrome) */
+.pf-bento .pf-health-card {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 22px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--ss-shadow-ground);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pf-bento .pf-health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pf-bento .pf-health-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--pf-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pf-ink);
+}
+
+.pf-bento .pf-health-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.pf-bento .pf-health-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pf-bento .pf-health-val {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--pf-ink);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.pf-bento .pf-health-cap {
+  font-size: 11px;
+  color: var(--pf-ink-2);
+}
+
+/* Tile 5: Supported Stacks Collection */
+.pf-bento .pf-stacks-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 20px 28px 26px;
+}
+
+.pf-bento .pf-stack-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--pf-border);
+  background: var(--pf-subtle);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pf-ink);
+}
+
+.pf-bento .pf-stack-meta {
+  font-family: var(--pf-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--pf-ink-2);
+}
