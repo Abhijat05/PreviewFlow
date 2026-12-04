@@ -252,3 +252,22 @@
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
+
+/* Architectural dotted layout guide lines */
+.pf-dotted-rail-y {
+  width: 1px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(24, 24, 27, 0.14) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+.pf-dotted-rail-x {
+  height: 1px;
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(24, 24, 27, 0.14) 0 2px,
+    transparent 2px 6px
+  );
+}

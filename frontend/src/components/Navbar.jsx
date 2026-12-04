@@ -77,7 +77,7 @@ export default function Navbar() {
           : "bg-transparent border-b border-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+      <div className="max-w-6xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
         <Link
           to="/"
           onClick={handleLogoClick}

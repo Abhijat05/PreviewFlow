@@ -20,6 +20,7 @@ import PreviewHeroStage from "../components/stageshow/PreviewHeroStage.tsx";
 import PreviewWorkflowShowcase from "../components/stageshow/PreviewWorkflowShowcase.tsx";
 import PreviewFeatureBento from "../components/stageshow/PreviewFeatureBento.tsx";
 import { SafeTextMorph } from "../components/ui/text-morph.jsx";
+import { SelectionHighlight } from "../components/ui/selection-highlight.jsx";
 import { API_BASE_URL } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
@@ -86,10 +87,24 @@ export default function LandingPage() {
     <div className="min-h-screen bg-white text-neutral-900 font-sans selection:bg-neutral-950 selection:text-white relative overflow-x-clip">
       <Navbar />
 
-      <main className="flex flex-col items-center w-full">
-        {/* --- HERO SECTION --- */}
-        <section className="w-full max-w-[1400px] px-6 pt-28 pb-20 text-center relative">
-          <div className="absolute inset-0 -z-10 h-full w-full bg-white bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
+      <main className="relative flex flex-col items-center w-full">
+        {/* Light architectural frame with continuous dotted rails below the fixed header */}
+        <div className="relative w-full">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-16 bottom-0 left-1/2 -translate-x-1/2 w-full max-w-6xl z-20 hidden sm:block"
+          >
+            <div className="pf-dotted-rail-y absolute inset-y-0 left-0" />
+            <div className="pf-dotted-rail-y absolute inset-y-0 right-0" />
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="pf-dotted-rail-x w-full absolute top-16 left-0 right-0 z-20"
+          />
+
+          {/* --- HERO SECTION --- */}
+          <section className="w-full max-w-6xl mx-auto px-6 sm:px-10 pt-28 pb-20 text-center relative">
 
           {/* Status Pill with Torph live runtime morph */}
           <div className="mb-6 flex justify-center">
@@ -109,9 +124,9 @@ export default function LandingPage() {
             </a>
           </div>
 
-          <h1 className="text-5xl md:text-7xl lg:text-[5.25rem] font-bold tracking-tighter text-neutral-950 mb-6 max-w-4xl mx-auto leading-[0.96]">
+          <h1 className="text-5xl md:text-7xl lg:text-[5.25rem] font-bold tracking-tighter text-neutral-950 mb-6 max-w-4xl mx-auto leading-[1.06]">
             Every pull request gets its own{" "}
-            <span className="text-neutral-500">live URL.</span>
+            <SelectionHighlight>live URL</SelectionHighlight>.
           </h1>
 
           <p className="text-lg md:text-xl text-neutral-600 max-w-2xl mx-auto mb-9 leading-relaxed font-normal">
@@ -172,11 +187,12 @@ export default function LandingPage() {
         </section>
 
         {/* --- WORKFLOW PIPELINE --- */}
+        <div aria-hidden="true" className="pf-dotted-rail-x w-full relative z-20" />
         <section
           id="workflow"
-          className="w-full bg-neutral-50/70 py-24 border-y border-neutral-200 relative overflow-x-clip"
+          className="w-full bg-neutral-50/70 py-24 relative overflow-x-clip"
         >
-          <div className="max-w-6xl mx-auto px-6 relative z-10">
+          <div className="max-w-6xl mx-auto px-6 sm:px-10 relative z-10">
             <div className="mb-12 max-w-2xl">
               <p className="text-[11px] font-mono font-semibold uppercase tracking-widest text-neutral-500 mb-3">
                 How it works
@@ -193,23 +209,25 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* --- FEATURES BENTO SHOWCASE --- */}
-        <section id="features" className="w-full bg-white relative z-10">
-          <div className="max-w-6xl mx-auto py-24 px-6">
-            <div className="mb-14 md:text-center max-w-2xl mx-auto">
-              <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-4">
-                Built for pull request reviews
-              </h2>
-              <p className="text-neutral-600 text-lg leading-relaxed">
-                Container isolation, live build telemetry, and automatic cleanup in one place.
-              </p>
+          {/* --- FEATURES BENTO SHOWCASE --- */}
+          <div aria-hidden="true" className="pf-dotted-rail-x w-full relative z-20" />
+          <section id="features" className="w-full bg-white relative z-10">
+            <div className="max-w-6xl mx-auto py-24 px-6 sm:px-10">
+              <div className="mb-14 md:text-center max-w-2xl mx-auto">
+                <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-4">
+                  Built for pull request reviews
+                </h2>
+                <p className="text-neutral-600 text-lg leading-relaxed">
+                  Container isolation, live build telemetry, and automatic cleanup in one place.
+                </p>
+              </div>
+              <PreviewFeatureBento />
             </div>
-            <PreviewFeatureBento />
-          </div>
-        </section>
+          </section>
+        </div>
 
         {/* --- CTA SECTION --- */}
-        <section className="w-full bg-neutral-950 py-24 px-6 relative overflow-hidden">
+        <section className="w-full bg-neutral-950 py-24 px-6 sm:px-10 relative overflow-hidden">
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[280px] bg-white/10 rounded-full blur-[100px] pointer-events-none" />
           <div className="max-w-3xl mx-auto text-center relative z-10">
             <h2 className="text-4xl md:text-5xl font-bold text-white mb-5 tracking-tighter">

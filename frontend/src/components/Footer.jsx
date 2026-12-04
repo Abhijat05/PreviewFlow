@@ -24,7 +24,7 @@ export default function Footer() {
 
   return (
     <footer className="bg-white pt-20 pb-12 w-full border-t border-neutral-200">
-      <div className="max-w-7xl mx-auto px-6">
+      <div className="max-w-6xl mx-auto px-6 sm:px-10">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-10 mb-14">
           {/* Brand Column */}
           <div className="sm:col-span-2">
