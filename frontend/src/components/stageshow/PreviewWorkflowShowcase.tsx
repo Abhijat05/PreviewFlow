@@ -46,7 +46,7 @@ const STEPS = [
   },
 ];
 
-const STICKY_TOP = 96;
+const STICKY_TOP = 64;
 
 function stepFromProgress(p) {
   if (p >= 0.66) return 3;
@@ -117,12 +117,25 @@ export default function PreviewWorkflowShowcase({ onCopyUrl }) {
   const activeMeta = STEPS.find((s) => s.id === activeStep) || STEPS[0];
 
   return (
-    <div ref={trackRef} className="lg:min-h-[175vh] relative">
+    <div ref={trackRef} className="lg:min-h-[145vh] relative">
       <div
         ref={stickyRef}
-        className="lg:sticky lg:top-24 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center"
+        className="lg:sticky lg:top-16 lg:min-h-[calc(100vh-4rem)] lg:flex lg:flex-col lg:justify-center lg:py-6"
       >
-        {/* Left: Scroll-Driven Pipeline Steps */}
+        <div className="mb-8 max-w-2xl">
+          <p className="text-[11px] font-mono font-semibold uppercase tracking-widest text-neutral-500 mb-2.5">
+            How it works
+          </p>
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-2.5">
+            From git push to a live preview
+          </h2>
+          <p className="text-neutral-600 text-base md:text-lg leading-relaxed">
+            Scroll through the pipeline or select a stage to trace from webhook verification to container teardown.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left: Scroll-Driven Pipeline Steps */}
         <div className="lg:col-span-5 flex flex-col gap-3">
           {STEPS.map((step) => {
             const isActive = activeStep === step.id;
@@ -374,6 +387,7 @@ export default function PreviewWorkflowShowcase({ onCopyUrl }) {
               );
             }}
           </Stage>
+        </div>
         </div>
       </div>
     </div>

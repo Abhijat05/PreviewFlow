@@ -190,21 +190,9 @@ export default function LandingPage() {
         <div aria-hidden="true" className="pf-dotted-rail-x w-full relative z-20" />
         <section
           id="workflow"
-          className="w-full bg-neutral-50/70 py-24 relative overflow-x-clip"
+          className="w-full bg-neutral-50/70 py-16 lg:py-4 relative overflow-x-clip"
         >
           <div className="max-w-6xl mx-auto px-6 sm:px-10 relative z-10">
-            <div className="mb-12 max-w-2xl">
-              <p className="text-[11px] font-mono font-semibold uppercase tracking-widest text-neutral-500 mb-3">
-                How it works
-              </p>
-              <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-neutral-950 mb-3">
-                From git push to a live preview
-              </h2>
-              <p className="text-neutral-600 text-lg leading-relaxed">
-                Scroll through the pipeline or select a stage to trace from webhook verification to container teardown.
-              </p>
-            </div>
-
             <PreviewWorkflowShowcase onCopyUrl={handleCopyPreviewUrl} />
           </div>
         </section>
