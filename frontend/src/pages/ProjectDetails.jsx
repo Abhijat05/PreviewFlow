@@ -451,7 +451,7 @@ export default function ProjectDetails() {
             onClick={() => setActiveLogId(null)}
             aria-hidden="true"
           />
-          <div className="fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-[#09090b] shadow-2xl z-50">
+          <div className="fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50">
             <Logs previewId={activeLogId} onClose={() => setActiveLogId(null)} />
           </div>
         </>

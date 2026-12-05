@@ -468,7 +468,7 @@ export default function PreviewDetails() {
 
         <Logs
           previewId={preview.id}
-          embeddedHeightClass="h-[460px] rounded-xl border border-neutral-800 overflow-hidden shadow-sm"
+          embeddedHeightClass="h-[460px] rounded-xl border border-neutral-200 overflow-hidden shadow-xs"
         />
 
         <PreviewCommitCompare previewId={preview.id} builds={builds} />

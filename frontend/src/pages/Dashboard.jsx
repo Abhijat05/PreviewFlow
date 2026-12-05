@@ -772,7 +772,7 @@ export default function Dashboard() {
         onClick={() => setActiveLogId(null)}
       />
       <div
-        className={`fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-[#09090b] shadow-2xl z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
+        className={`fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
           activeLogId ? "translate-x-0" : "translate-x-full"
         }`}
       >

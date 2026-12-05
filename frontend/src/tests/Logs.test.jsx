@@ -92,7 +92,7 @@ describe("8. Logs Terminal Component Tests", () => {
     await waitFor(() => {
       const errLine = screen.getByText(/Cannot find module/);
       expect(errLine).toBeInTheDocument();
-      expect(errLine).toHaveClass("text-red-400");
+      expect(errLine).toHaveClass("text-red-700");
     });
   });
 
