@@ -2,7 +2,15 @@ import React from "react";
 import { FolderGit2, Globe, Loader2, CheckCircle2 } from "lucide-react";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
 
-function StatCell({ label, value, subtext, icon: Icon, highlight = false, loading = false }) {
+function StatCell({
+  label,
+  value,
+  subtext,
+  icon: Icon,
+  highlight = false,
+  loading = false,
+  progress = null,
+}) {
   if (loading) {
     return (
       <div className="px-5 py-4 flex flex-col gap-2">
@@ -17,7 +25,11 @@ function StatCell({ label, value, subtext, icon: Icon, highlight = false, loadin
     <div className="px-5 py-4 flex flex-col justify-between gap-1.5">
       <div className="flex items-center justify-between text-xs font-medium text-neutral-500">
         <span>{label}</span>
-        {Icon && <Icon className="w-3.5 h-3.5 text-neutral-400" />}
+        {Icon && (
+          <span className="p-1 rounded-md bg-neutral-100/80 text-neutral-500">
+            <Icon className="w-3.5 h-3.5" />
+          </span>
+        )}
       </div>
       <div className="flex items-baseline gap-2">
         <SafeTextMorph
@@ -27,20 +39,49 @@ function StatCell({ label, value, subtext, icon: Icon, highlight = false, loadin
           {String(value)}
         </SafeTextMorph>
         {highlight && (
-          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+          <span
+            className="inline-flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse"
+            aria-hidden="true"
+          />
         )}
       </div>
-      <span className="text-xs text-neutral-500 font-mono truncate">{subtext}</span>
+      <div className="space-y-1.5">
+        {progress !== null && (
+          <div className="h-1 w-full bg-neutral-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                progress >= 1 ? "bg-amber-500" : "bg-neutral-900"
+              }`}
+              style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+            />
+          </div>
+        )}
+        <span className="block text-xs text-neutral-500 font-mono truncate">{subtext}</span>
+      </div>
     </div>
   );
 }
 
-export default function DashboardStatsStrip({ stats, tierConfig, activeBuildsCount, loading = false }) {
+export default function DashboardStatsStrip({
+  stats,
+  tierConfig,
+  activeBuildsCount,
+  loading = false,
+}) {
+  const maxConcurrent = tierConfig?.concurrentBuilds ?? 1;
   const maxConcurrentLabel =
-    tierConfig?.concurrentBuilds === Infinity ? "Unlimited" : String(tierConfig?.concurrentBuilds ?? 1);
+    maxConcurrent === Infinity ? "Unlimited" : String(maxConcurrent);
+  const slotRatio =
+    maxConcurrent === Infinity
+      ? activeBuildsCount > 0
+        ? 0.35
+        : 0
+      : Math.min(1, activeBuildsCount / Math.max(1, maxConcurrent));
 
   const successLabel =
-    stats?.successRate !== null && stats?.successRate !== undefined ? `${stats.successRate}%` : "—";
+    stats?.successRate !== null && stats?.successRate !== undefined
+      ? `${stats.successRate}%`
+      : "—";
 
   const durationSubtext =
     stats?.avgBuildDurationSec !== null && stats?.avgBuildDurationSec !== undefined
@@ -69,7 +110,9 @@ export default function DashboardStatsStrip({ stats, tierConfig, activeBuildsCou
         label="Live Previews"
         value={stats?.livePreviews ?? 0}
         subtext={`${stats?.errorPreviews || 0} failing · ${stats?.archivedPreviews || 0} archived${
-          (stats?.unhealthyPreviews || 0) > 0 ? ` · ${stats.unhealthyPreviews} unhealthy` : ""
+          (stats?.unhealthyPreviews || 0) > 0
+            ? ` · ${stats.unhealthyPreviews} unhealthy`
+            : ""
         }`}
         icon={Globe}
         highlight={(stats?.livePreviews ?? 0) > 0}
@@ -80,6 +123,7 @@ export default function DashboardStatsStrip({ stats, tierConfig, activeBuildsCou
         value={activeBuildsCount}
         subtext={`Limit: ${activeBuildsCount} / ${maxConcurrentLabel} slots`}
         icon={Loader2}
+        progress={slotRatio}
         loading={loading}
       />
       <StatCell

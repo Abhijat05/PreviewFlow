@@ -1,0 +1,124 @@
+/* Scoped exclusively to PreviewDashboardEmptyStage */
+.pf-dash-empty-stage {
+  --ss-font: var(--font-sans, 'Roobert', 'Geist', system-ui, sans-serif);
+  --ss-mono: var(--font-mono, 'Geist Mono', ui-monospace, monospace);
+}
+
+.pf-dash-empty-stage .ss-stage {
+  --ss-well: #f5f5f4;
+  --ss-canvas: #fafaf9;
+  --ss-surface: #ffffff;
+  --ss-accent: #18181b;
+  --ss-accent-soft: rgba(24, 24, 27, 0.08);
+  --ss-accent-text: #18181b;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--ss-well);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.pf-dash-empty-stage .pf-de-card {
+  position: absolute;
+  top: 22px;
+  left: 22px;
+  right: 22px;
+  bottom: 22px;
+  background: var(--ss-surface);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  box-shadow: var(--ss-shadow-ground);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pf-dash-empty-stage .pf-de-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pf-dash-empty-stage .pf-de-repo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ss-text-strong);
+}
+
+.pf-dash-empty-stage .pf-de-row {
+  border: 1px solid var(--ss-line);
+  border-radius: 9px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pf-dash-empty-stage .pf-de-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pf-dash-empty-stage .pf-de-pr {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--ss-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ss-text-strong);
+}
+
+.pf-dash-empty-stage .pf-de-branch {
+  font-weight: 500;
+  color: var(--ss-text);
+  background: var(--ss-canvas);
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ss-line-faint);
+}
+
+.pf-dash-empty-stage .pf-de-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pf-dash-empty-stage .pf-de-meter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ss-mono);
+  font-size: 10.5px;
+  color: var(--ss-text);
+}
+
+.pf-dash-empty-stage .pf-de-meter {
+  width: 110px;
+}
+
+.pf-dash-empty-stage .pf-de-url {
+  font-family: var(--ss-mono);
+  font-size: 11px;
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.06);
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.pf-dash-empty-stage .pf-de-filler {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 13px;
+  border: 1px solid var(--ss-line-faint);
+  border-radius: 9px;
+}

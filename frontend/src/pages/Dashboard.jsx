@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { motion } from "framer-motion";
 import api from "../api.js";
 import { useSocket } from "../context/SocketContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -7,17 +8,18 @@ import Logs from "./Logs.jsx";
 import PlanChangeModal from "../components/PlanChangeModal.jsx";
 import Toast from "../components/Toast.jsx";
 import DashboardStatsStrip from "../components/dashboard/DashboardStatsStrip.jsx";
+import DashboardCommandPalette from "../components/dashboard/DashboardCommandPalette.jsx";
 import ProjectCard from "../components/dashboard/ProjectCard.jsx";
 import ActivityTimeline from "../components/dashboard/ActivityTimeline.jsx";
 import QuickCreateProjectDrawer from "../components/dashboard/QuickCreateProjectDrawer.jsx";
 import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
+import PreviewDashboardEmptyStage from "../components/stageshow/PreviewDashboardEmptyStage.tsx";
 
 import {
   AlertCircle,
   BarChart3,
   Crown,
   FolderGit2,
-  GitPullRequest,
   Globe,
   Layout,
   Lock,
@@ -25,8 +27,8 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Terminal,
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 
 const TIER_CONFIG = {
@@ -120,7 +122,22 @@ export default function Dashboard() {
   const [toast, setToast] = useState(null);
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [stats, setStats] = useState({});
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        if (deleteConfirm) setDeleteConfirm(null);
+        else if (activeLogId) setActiveLogId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [deleteConfirm, activeLogId]);
 
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
@@ -316,6 +333,27 @@ export default function Dashboard() {
       .filter(Boolean);
   }, [projects, searchQuery, statusFilter]);
 
+  const statusCounts = useMemo(() => {
+    const active = projects.filter((p) => !p.isArchived);
+    const archived = projects.filter((p) => Boolean(p.isArchived));
+    let live = 0;
+    let building = 0;
+    let error = 0;
+    for (const proj of active) {
+      const pres = proj.previews || [];
+      if (pres.some((p) => p.status === "live" || p.status === "ready")) live++;
+      if (pres.some((p) => p.status === "building")) building++;
+      if (pres.some((p) => p.status === "error")) error++;
+    }
+    return {
+      all: active.length,
+      live,
+      building,
+      error,
+      archived: archived.length,
+    };
+  }, [projects]);
+
   const tierConfig = TIER_CONFIG[currentTier] || TIER_CONFIG.FREE;
 
   const handleRebuild = useCallback(
@@ -412,6 +450,17 @@ export default function Dashboard() {
         showToast={(msg, type) => setToast({ message: msg, type })}
       />
 
+      <DashboardCommandPalette
+        isOpen={isCommandOpen}
+        onClose={() => setIsCommandOpen(false)}
+        projects={projects}
+        onSelectProject={(projectId, tab) => navigate(`/projects/${projectId}?tab=${tab}`)}
+        onOpenLogs={(previewId) => setActiveLogId(previewId)}
+        onOpenCreate={() => setIsCreateOpen(true)}
+        onOpenPlan={() => setIsPlanModalOpen(true)}
+        onNavigateAnalytics={() => navigate("/analytics")}
+      />
+
       {/* Sticky Top Control Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
         <div className="max-w-7xl mx-auto px-6 md:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
@@ -446,6 +495,19 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsCommandOpen(true)}
+              className="hidden md:inline-flex items-center gap-2 px-3 py-2 text-xs font-medium bg-neutral-50 border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-100/70 text-neutral-600 rounded-lg transition-colors"
+              title="Open command palette (⌘K)"
+            >
+              <Search className="w-3.5 h-3.5 text-neutral-400" />
+              <span>Quick jump</span>
+              <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white border border-neutral-200 rounded text-neutral-500">
+                ⌘K
+              </kbd>
+            </button>
+
             <Link
               to="/analytics"
               className="px-3 py-2 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-colors"
@@ -548,8 +610,8 @@ export default function Dashboard() {
             </div>
           </div>
         ) : projects.length === 0 ? (
-          /* First-Run Onboarding Empty State */
-          <div className="bg-white border border-neutral-200 rounded-xl p-10 text-center shadow-xs space-y-8">
+          /* First-Run Onboarding Empty State with Stageshow preview */
+          <div className="bg-white border border-neutral-200 rounded-xl p-8 md:p-10 text-center shadow-xs space-y-7">
             <div className="max-w-md mx-auto space-y-2">
               <div className="w-11 h-11 rounded-xl bg-neutral-100 border border-neutral-200 flex items-center justify-center mx-auto">
                 <FolderGit2 className="w-5 h-5 text-neutral-800" />
@@ -560,22 +622,8 @@ export default function Dashboard() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto text-left">
-              <div className="p-4 border border-neutral-200 rounded-lg bg-neutral-50/50 space-y-1">
-                <FolderGit2 className="w-4 h-4 text-neutral-700" />
-                <p className="text-xs font-semibold text-neutral-900">1. Create project</p>
-                <p className="text-xs text-neutral-500">Pick any repository you maintain on GitHub.</p>
-              </div>
-              <div className="p-4 border border-neutral-200 rounded-lg bg-neutral-50/50 space-y-1">
-                <GitPullRequest className="w-4 h-4 text-neutral-700" />
-                <p className="text-xs font-semibold text-neutral-900">2. Open a Pull Request</p>
-                <p className="text-xs text-neutral-500">Webhooks detect your framework and build commits.</p>
-              </div>
-              <div className="p-4 border border-neutral-200 rounded-lg bg-neutral-50/50 space-y-1">
-                <Terminal className="w-4 h-4 text-neutral-700" />
-                <p className="text-xs font-semibold text-neutral-900">3. Inspect & verify</p>
-                <p className="text-xs text-neutral-500">Stream build logs, live CPU/RAM metrics, and URLs.</p>
-              </div>
+            <div className="max-w-2xl mx-auto text-left">
+              <PreviewDashboardEmptyStage />
             </div>
 
             <div className="flex flex-wrap justify-center gap-3">
@@ -610,8 +658,18 @@ export default function Dashboard() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter projects, frameworks, or #PR..."
                     aria-label="Filter projects"
-                    className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+                    className="w-full pl-9 pr-8 py-2 text-sm bg-white border border-neutral-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Clear filter"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="inline-flex bg-white border border-neutral-200 p-0.5 rounded-lg text-xs">
@@ -621,20 +679,44 @@ export default function Dashboard() {
                     { key: "building", label: "In Progress" },
                     { key: "error", label: "Errors" },
                     { key: "archived", label: "Archived" }
-                  ].map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => setStatusFilter(opt.key)}
-                      className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                        statusFilter === opt.key
-                          ? "bg-neutral-900 text-white"
-                          : "text-neutral-600 hover:text-neutral-900"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                  ].map((opt) => {
+                    const isSelected = statusFilter === opt.key;
+                    const count = statusCounts[opt.key] ?? 0;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-label={opt.label}
+                        onClick={() => setStatusFilter(opt.key)}
+                        className={`relative z-10 px-3 py-1.5 rounded-md font-medium transition-colors inline-flex items-center gap-1.5 ${
+                          isSelected
+                            ? "text-white"
+                            : "text-neutral-600 hover:text-neutral-900"
+                        }`}
+                      >
+                        {isSelected && (
+                          <motion.span
+                            layoutId="dash-filter-pill"
+                            transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                            className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
+                          />
+                        )}
+                        {opt.label}
+                        {count > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className={`text-[10px] font-mono px-1 rounded ${
+                              isSelected
+                                ? "bg-white/15 text-neutral-200"
+                                : "bg-neutral-100 text-neutral-500"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
