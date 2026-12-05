@@ -96,16 +96,20 @@ function LiveBuildTimer({ startTime }) {
 function CompactResourceMonitor({ stats, onClick }) {
   if (!stats) {
     return (
-      <div className="mt-3 pt-3 border-t border-neutral-100 grid grid-cols-2 gap-3 opacity-60">
-        <div className="space-y-1.5">
-          <div className="h-2.5 w-12 bg-neutral-200 rounded animate-pulse" />
-          <div className="h-1 w-full bg-neutral-100 rounded-full" />
-        </div>
-        <div className="space-y-1.5">
-          <div className="h-2.5 w-14 bg-neutral-200 rounded animate-pulse" />
-          <div className="h-1 w-full bg-neutral-100 rounded-full" />
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        className="mt-2.5 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-neutral-50/70 hover:bg-neutral-100/80 border border-neutral-100 text-[11px] font-mono text-neutral-500 hover:text-neutral-800 transition-colors group/monitor"
+        title="View live resource telemetry"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <Activity className="w-3 h-3 text-neutral-400 group-hover/monitor:text-neutral-700 transition-colors" />
+          <span>Telemetry idle</span>
+        </span>
+        <span className="text-[10px] text-neutral-400 group-hover/monitor:text-neutral-600 transition-colors">
+          Inspect →
+        </span>
+      </button>
     );
   }
 
@@ -118,7 +122,7 @@ function CompactResourceMonitor({ stats, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="mt-3 pt-3 border-t border-neutral-100 w-full text-left grid grid-cols-2 gap-3 hover:bg-neutral-50 rounded-lg px-2 py-1.5 -mx-2 transition-colors group/monitor"
+      className="mt-2.5 w-full text-left grid grid-cols-2 gap-3 bg-neutral-50/70 hover:bg-neutral-100/70 border border-neutral-100 rounded-lg px-2.5 py-2 transition-colors group/monitor"
       title="View live resource telemetry"
     >
       <div className="space-y-1">
@@ -127,13 +131,16 @@ function CompactResourceMonitor({ stats, onClick }) {
             <Activity className="w-3 h-3 text-neutral-400 group-hover/monitor:text-neutral-900" />
             CPU
           </span>
-          <span className={isCpuHigh ? "text-red-600 font-semibold" : "text-neutral-900 font-medium"}>
-            {cpu.toFixed(1)}%
-          </span>
+          <SafeTextMorph
+            numbers
+            className={isCpuHigh ? "text-red-600 font-semibold tabular-nums" : "text-neutral-900 font-medium tabular-nums"}
+          >
+            {`${cpu.toFixed(1)}%`}
+          </SafeTextMorph>
         </div>
-        <div className="h-1 w-full bg-neutral-100 rounded-full overflow-hidden">
+        <div className="h-1 w-full bg-neutral-200/70 rounded-full overflow-hidden">
           <div
-            className={`h-full transition-all duration-300 ${isCpuHigh ? "bg-red-500" : "bg-neutral-900"}`}
+            className={`h-full rounded-full transition-all duration-300 ${isCpuHigh ? "bg-red-500" : "bg-neutral-900"}`}
             style={{ width: `${Math.min(cpu, 100)}%` }}
           />
         </div>
@@ -145,13 +152,16 @@ function CompactResourceMonitor({ stats, onClick }) {
             <MemoryStick className="w-3 h-3 text-neutral-400 group-hover/monitor:text-blue-600" />
             RAM
           </span>
-          <span className={isMemoryHigh ? "text-amber-600 font-semibold" : "text-neutral-900 font-medium"}>
-            {memoryMB} MB
-          </span>
+          <SafeTextMorph
+            numbers
+            className={isMemoryHigh ? "text-amber-600 font-semibold tabular-nums" : "text-neutral-900 font-medium tabular-nums"}
+          >
+            {`${memoryMB} MB`}
+          </SafeTextMorph>
         </div>
-        <div className="h-1 w-full bg-neutral-100 rounded-full overflow-hidden">
+        <div className="h-1 w-full bg-neutral-200/70 rounded-full overflow-hidden">
           <div
-            className={`h-full transition-all duration-300 ${isMemoryHigh ? "bg-amber-500" : "bg-blue-600"}`}
+            className={`h-full rounded-full transition-all duration-300 ${isMemoryHigh ? "bg-amber-500" : "bg-blue-600"}`}
             style={{ width: `${Math.min((memoryMB / 512) * 100, 100)}%` }}
           />
         </div>
@@ -200,26 +210,39 @@ const DeploymentItem = React.memo(function DeploymentItem({
 
   return (
     <div
-      className={`border rounded-lg p-4 bg-white transition-all duration-200 flex flex-col justify-between ${statusStyle.rowBorder}`}
+      className={`border rounded-xl p-4 bg-white transition-all duration-200 flex flex-col justify-between relative overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-sm ${statusStyle.rowBorder}`}
     >
+      {isBuilding && (
+        <div
+          aria-hidden="true"
+          className="absolute top-0 left-0 right-0 h-0.5 bg-amber-100 overflow-hidden"
+        >
+          <div className="h-full w-1/3 bg-amber-500 animate-[loading_2s_ease-in-out_infinite]" />
+        </div>
+      )}
       <div>
-        <div className="flex items-start justify-between gap-2 mb-3">
+        <div className="flex items-start justify-between gap-2.5 mb-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-mono text-neutral-500">
-              <GitPullRequest className="w-3.5 h-3.5 text-neutral-400" />
-              <span>Pull Request</span>
-            </div>
-            <div className="flex items-baseline gap-2 mt-0.5">
-              <span className={`text-lg font-semibold tracking-tight ${isDeleted ? "text-neutral-400" : "text-neutral-950"}`}>
-                #{pre.prNumber}
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <GitPullRequest className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                <span className={`text-base font-semibold tracking-tight tabular-nums ${isDeleted ? "text-neutral-400" : "text-neutral-950"}`}>
+                  #{pre.prNumber}
+                </span>
               </span>
               {!isDeleted && (
-                <span className="text-xs text-neutral-500 inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-neutral-400" />
+                <span className="text-xs text-neutral-500 inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="w-3 h-3 text-neutral-400 shrink-0" />
                   {timeDisplay}
                 </span>
               )}
             </div>
+            {(pre.branch || pre.commitSha) && (
+              <p className="mt-0.5 text-[11px] font-mono text-neutral-500 truncate">
+                {pre.branch || "pr-head"}
+                {pre.commitSha ? ` · ${String(pre.commitSha).slice(0, 7)}` : ""}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -240,22 +263,27 @@ const DeploymentItem = React.memo(function DeploymentItem({
         </div>
 
         {isLive && pre.url ? (
-          <div className="flex items-center gap-1.5 w-full">
+          <div className="flex items-center w-full rounded-lg border border-neutral-200/90 bg-neutral-50/80 hover:border-neutral-300 transition-colors overflow-hidden">
             <a
               href={pre.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 px-2.5 py-2 rounded-md transition-colors group/url"
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-neutral-100/70 transition-colors group/url"
             >
-              <SafeTextMorph className="text-xs font-mono text-neutral-700 truncate group-hover/url:text-blue-600">
-                {copiedUrl ? "Copied to clipboard" : pre.url.replace(/^https?:\/\//, "")}
-              </SafeTextMorph>
-              <ExternalLink className="w-3.5 h-3.5 text-neutral-400 group-hover/url:text-blue-600 shrink-0" />
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
+                </span>
+                <SafeTextMorph className="text-xs font-mono text-neutral-700 truncate group-hover/url:text-blue-600">
+                  {copiedUrl ? "Copied to clipboard" : pre.url.replace(/^https?:\/\//, "")}
+                </SafeTextMorph>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 text-neutral-400 group-hover/url:text-blue-600 shrink-0 transition-colors" />
             </a>
             <button
               type="button"
               onClick={handleCopyUrl}
-              className="p-2 bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-neutral-300 rounded-md text-neutral-500 hover:text-neutral-900 transition-colors shrink-0"
+              className="px-2.5 py-2 border-l border-neutral-200/80 bg-white/90 hover:bg-white text-neutral-500 hover:text-neutral-900 transition-colors shrink-0"
               title="Copy preview URL"
               aria-label={`Copy URL for PR #${pre.prNumber}`}
             >
@@ -263,7 +291,7 @@ const DeploymentItem = React.memo(function DeploymentItem({
             </button>
           </div>
         ) : (
-          <div className="w-full h-[34px] flex items-center px-2.5 bg-neutral-50 border border-neutral-100 border-dashed rounded-md text-xs text-neutral-400 font-mono">
+          <div className="w-full h-[34px] flex items-center px-2.5 bg-neutral-50/80 border border-neutral-200/70 border-dashed rounded-lg text-xs text-neutral-400 font-mono">
             {isBuilding ? (
               <span className="text-amber-700">Building environment...</span>
             ) : isDeleted ? (
@@ -279,25 +307,25 @@ const DeploymentItem = React.memo(function DeploymentItem({
         {isLive && <CompactResourceMonitor stats={stats} onClick={() => onOpenStats(pre)} />}
       </div>
 
-      <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between gap-2">
+      <div className="mt-3.5 pt-3 border-t border-neutral-100 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Link
             to={`/previews/${pre.id}`}
-            className="text-xs font-medium text-neutral-700 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="text-xs font-medium text-neutral-900 bg-neutral-100/80 hover:bg-neutral-200/70 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
           >
             Details
           </Link>
           <button
             type="button"
             onClick={() => onViewLogs(pre.id)}
-            className="text-xs font-medium text-neutral-700 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="text-xs font-medium text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
           >
             <Terminal className="w-3.5 h-3.5 text-neutral-500" />
             View Logs
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => onRebuild(pre)}
@@ -320,7 +348,7 @@ const DeploymentItem = React.memo(function DeploymentItem({
             className={`p-1.5 rounded-md border border-transparent transition-colors ${
               isDeleted || isProcessing
                 ? "text-neutral-300 cursor-not-allowed"
-                : "text-neutral-500 hover:text-red-600 hover:bg-red-50 hover:border-red-100"
+                : "text-neutral-400 hover:text-red-600 hover:bg-red-50 hover:border-red-100"
             }`}
             title="Delete"
             aria-label={`Delete PR #${pre.prNumber}`}
@@ -364,24 +392,30 @@ export default function ProjectCard({
   }
 
   return (
-    <article className="bg-white border border-neutral-200 rounded-xl shadow-xs overflow-hidden">
+    <article className="bg-white border border-neutral-200 hover:border-neutral-300/90 rounded-xl shadow-xs hover:shadow-sm transition-all duration-200 overflow-hidden">
       {/* Project Header */}
-      <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
+      <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
           <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700 shrink-0">
             <GitBranch className="w-4 h-4" />
           </div>
 
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold tracking-tight text-neutral-950 truncate">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2
+                title={project.name || project.repoName}
+                className="text-base font-semibold tracking-tight text-neutral-950 truncate min-w-0"
+              >
                 {project.name || project.repoName}
               </h2>
-              <span className="text-sm text-neutral-500 font-mono">
+              <span
+                title={project.name ? `${project.repoOwner}/${project.repoName}` : `/${project.repoOwner}`}
+                className="text-sm text-neutral-500 font-mono truncate min-w-0"
+              >
                 {project.name ? `${project.repoOwner}/${project.repoName}` : `/${project.repoOwner}`}
               </span>
               {project.isArchived && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
+                <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
                   <Archive className="w-3 h-3" />
                   Archived
                 </span>
@@ -390,7 +424,7 @@ export default function ProjectCard({
                 href={`https://github.com/${project.repoOwner}/${project.repoName}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-neutral-400 hover:text-neutral-800 transition-colors"
+                className="shrink-0 text-neutral-400 hover:text-neutral-800 transition-colors"
                 title={`Open ${project.repoOwner}/${project.repoName} on GitHub`}
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -405,7 +439,7 @@ export default function ProjectCard({
                 </span>
               )}
               <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${overallBadge}`}>
-                {overallLabel}
+                <SafeTextMorph>{overallLabel}</SafeTextMorph>
               </span>
               <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
                 <Webhook className="w-3 h-3 text-neutral-400" />

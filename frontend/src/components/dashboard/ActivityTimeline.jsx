@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 import {
   Activity,
   CheckCircle2,
@@ -109,20 +110,34 @@ export default function ActivityTimeline({
           <button
             type="button"
             onClick={() => setTab("activity")}
-            className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
-              tab === "activity" ? "bg-white text-neutral-950 shadow-xs" : "text-neutral-600 hover:text-neutral-900"
+            className={`relative px-2.5 py-1 rounded-md font-medium transition-colors ${
+              tab === "activity" ? "text-neutral-950" : "text-neutral-600 hover:text-neutral-900"
             }`}
           >
-            Activity
+            {tab === "activity" && (
+              <motion.span
+                layoutId="timeline-tab-pill"
+                transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                className="absolute inset-0 rounded-md bg-white shadow-xs"
+              />
+            )}
+            <span className="relative z-10">Activity</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("builds")}
-            className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
-              tab === "builds" ? "bg-white text-neutral-950 shadow-xs" : "text-neutral-600 hover:text-neutral-900"
+            className={`relative px-2.5 py-1 rounded-md font-medium transition-colors ${
+              tab === "builds" ? "text-neutral-950" : "text-neutral-600 hover:text-neutral-900"
             }`}
           >
-            Builds ({recentBuilds.length})
+            {tab === "builds" && (
+              <motion.span
+                layoutId="timeline-tab-pill"
+                transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                className="absolute inset-0 rounded-md bg-white shadow-xs"
+              />
+            )}
+            <span className="relative z-10">Builds ({recentBuilds.length})</span>
           </button>
         </div>
       </div>
@@ -161,13 +176,31 @@ export default function ActivityTimeline({
               </p>
             </div>
           ) : (
-            filteredActivity.map((item) => {
+            filteredActivity.map((item, idx) => {
               const isFailure = item.status === "FAILURE" || item.status === "DENIED";
               return (
-                <div key={item.id} className="px-4 py-3.5 hover:bg-neutral-50/80 transition-colors">
+                <motion.div
+                  key={item.id}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.18) }}
+                  className="relative px-4 py-3.5 hover:bg-neutral-50/80 transition-colors"
+                >
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-[19.5px] top-0 h-[18px] w-px bg-neutral-200/75"
+                    />
+                  )}
+                  {idx < filteredActivity.length - 1 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-[19.5px] top-[30px] bottom-0 w-px bg-neutral-200/75"
+                    />
+                  )}
                   <div className="flex items-start gap-3">
                     <span
-                      className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                      className={`relative z-10 mt-1.5 w-2 h-2 rounded-full shrink-0 ${
                         isFailure ? "bg-red-500" : "bg-emerald-500"
                       }`}
                     />
@@ -200,7 +233,7 @@ export default function ActivityTimeline({
                       </button>
                     )}
                   </div>
-                </div>
+                </motion.div>
               );
             })
           )
@@ -213,10 +246,16 @@ export default function ActivityTimeline({
             </p>
           </div>
         ) : (
-          recentBuilds.map((b) => {
+          recentBuilds.map((b, idx) => {
             const badge = getBuildBadge(b.status);
             return (
-              <div key={b.id} className="px-4 py-3.5 hover:bg-neutral-50/80 transition-colors space-y-2">
+              <motion.div
+                key={b.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.18) }}
+                className="px-4 py-3.5 hover:bg-neutral-50/80 transition-colors space-y-2"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-neutral-900 truncate">
@@ -259,7 +298,7 @@ export default function ActivityTimeline({
                     </div>
                   )}
                 </div>
-              </div>
+              </motion.div>
             );
           })
         )}

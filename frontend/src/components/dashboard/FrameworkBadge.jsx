@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Code2, Cpu, FileCode2, Layers, Sparkles } from "lucide-react";
+import { Box, Code2, Compass, Cpu, FileCode2, Layers, Zap } from "lucide-react";
 
 const FRAMEWORK_META = {
   nextjs: {
@@ -9,7 +9,7 @@ const FRAMEWORK_META = {
   },
   vite: {
     label: "Vite",
-    icon: Sparkles,
+    icon: Zap,
     className: "bg-indigo-50 text-indigo-700 border-indigo-200"
   },
   "react-cra": {
@@ -19,7 +19,7 @@ const FRAMEWORK_META = {
   },
   astro: {
     label: "Astro",
-    icon: Sparkles,
+    icon: Compass,
     className: "bg-orange-50 text-orange-700 border-orange-200"
   },
   remix: {
@@ -34,7 +34,7 @@ const FRAMEWORK_META = {
   },
   sveltekit: {
     label: "SvelteKit",
-    icon: Sparkles,
+    icon: Code2,
     className: "bg-rose-50 text-rose-700 border-rose-200"
   },
   "node-backend": {

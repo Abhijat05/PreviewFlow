@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
   Check,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import api from "../../api.js";
 import { useSocket } from "../../context/SocketContext.jsx";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 function formatShortTime(value) {
   if (!value) return "";
@@ -155,8 +157,17 @@ export default function NotificationCenter({
         setOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+      }
+    };
     document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [open]);
 
   const handleNotificationClick = async (item) => {
@@ -221,17 +232,23 @@ export default function NotificationCenter({
         <Bell className="w-4 h-4" />
         {unreadCount > 0 && (
           <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-neutral-950 text-white text-[10px] font-semibold leading-[18px] text-center tabular-nums shadow-xs">
-            {unreadCount > 99 ? "99+" : unreadCount}
+            <SafeTextMorph numbers>{unreadCount > 99 ? "99+" : String(unreadCount)}</SafeTextMorph>
           </span>
         )}
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Notification center"
-          className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-neutral-200 rounded-xl shadow-lg z-50 overflow-hidden"
-        >
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="dialog"
+            aria-label="Notification center"
+            initial={{ opacity: 0, scale: 0.97, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            style={{ transformOrigin: "top right" }}
+            className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-neutral-200 rounded-xl shadow-lg z-50 overflow-hidden"
+          >
           <div className="px-4 py-3 border-b border-neutral-200 bg-neutral-50/70 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-neutral-950">Notifications</span>
@@ -315,9 +332,10 @@ export default function NotificationCenter({
                 );
               })
             )}
-          </div>
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
