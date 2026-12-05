@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Loader2, Save, SlidersHorizontal } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 const FRAMEWORK_OPTIONS = [
   { value: "", label: "Auto-detect on next build" },
@@ -99,7 +100,7 @@ export default function ProjectGeneralSection({ project, onUpdated, showToast })
               Display Name
             </label>
             <span className="text-[11px] font-mono text-neutral-400 tabular-nums">
-              {name.length}/80
+              <SafeTextMorph numbers>{`${name.length}/80`}</SafeTextMorph>
             </span>
           </div>
           <input
@@ -121,54 +122,56 @@ export default function ProjectGeneralSection({ project, onUpdated, showToast })
           </p>
         </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="project-framework-preset"
-            className="block text-xs font-medium text-neutral-700"
-          >
-            Framework Preset
-          </label>
-          <select
-            id="project-framework-preset"
-            name="framework"
-            value={framework}
-            onChange={(e) => setFramework(e.target.value)}
-            className="w-full sm:max-w-sm px-3 py-2 text-sm bg-white border border-neutral-200 rounded-lg text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
-          >
-            {FRAMEWORK_OPTIONS.map((opt) => (
-              <option key={opt.value || "auto"} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-neutral-500">
-            Controls how containers are built and started for future preview deployments.
-          </p>
-        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="project-framework-preset"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Framework Preset
+            </label>
+            <select
+              id="project-framework-preset"
+              name="framework"
+              value={framework}
+              onChange={(e) => setFramework(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-neutral-200 rounded-lg text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+            >
+              {FRAMEWORK_OPTIONS.map((opt) => (
+                <option key={opt.value || "auto"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-neutral-500">
+              Controls how containers are built and started for future preview deployments.
+            </p>
+          </div>
 
-        <div className="space-y-1.5">
-          <label
-            htmlFor="project-default-ttl"
-            className="block text-xs font-medium text-neutral-700"
-          >
-            Default Preview Expiration (TTL)
-          </label>
-          <select
-            id="project-default-ttl"
-            name="defaultPreviewTtlHours"
-            value={defaultTtl}
-            onChange={(e) => setDefaultTtl(e.target.value)}
-            className="w-full sm:max-w-sm px-3 py-2 text-sm bg-white border border-neutral-200 rounded-lg text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
-          >
-            {DEFAULT_TTL_OPTIONS.map((opt) => (
-              <option key={opt.value || "never"} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-neutral-500">
-            Automatically schedule PR previews for container cleanup after this duration.
-          </p>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="project-default-ttl"
+              className="block text-xs font-medium text-neutral-700"
+            >
+              Default Preview Expiration (TTL)
+            </label>
+            <select
+              id="project-default-ttl"
+              name="defaultPreviewTtlHours"
+              value={defaultTtl}
+              onChange={(e) => setDefaultTtl(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-neutral-200 rounded-lg text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+            >
+              {DEFAULT_TTL_OPTIONS.map((opt) => (
+                <option key={opt.value || "never"} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-neutral-500">
+              Automatically schedule PR previews for container cleanup after this duration.
+            </p>
+          </div>
         </div>
 
         <div className="pt-4 border-t border-neutral-100 flex items-center justify-between gap-3">

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import {
   AlertCircle,
   AlertTriangle,
   Box,
   Check,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -16,6 +18,7 @@ import {
   X
 } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 const ENV_KEY_REGEX = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const RESERVED_ENV_KEYS = new Set([
@@ -64,6 +67,18 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
 
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
+
+  const handleCopyEnvValue = async (envId, val) => {
+    if (!val) return;
+    try {
+      await navigator.clipboard?.writeText(val);
+      setCopiedId(envId);
+      setTimeout(() => setCopiedId((prev) => (prev === envId ? null : prev)), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const loadEnvVars = useCallback(async () => {
     if (!projectId) {
@@ -304,7 +319,7 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                 Environment Variables
               </h2>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-neutral-200 bg-white text-[11px] font-mono text-neutral-600 tabular-nums">
-                {envVars.length}
+                <SafeTextMorph numbers>{String(envVars.length)}</SafeTextMorph>
               </span>
             </div>
             <p className="text-xs text-neutral-500 mt-0.5">
@@ -531,6 +546,22 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {(!env.isSecret || isRevealed) && displayValue && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyEnvValue(env.id, displayValue)}
+                        aria-label={`Copy ${env.key}`}
+                        className="px-2 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-600 hover:text-neutral-950 rounded-md inline-flex items-center gap-1 transition-colors"
+                        title="Copy value"
+                      >
+                        {copiedId === env.id ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+
                     {env.isSecret && (
                       <button
                         type="button"
@@ -546,7 +577,7 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                         ) : (
                           <Eye className="w-3.5 h-3.5" />
                         )}
-                        {isRevealed ? "Hide" : "Reveal"}
+                        <SafeTextMorph>{isRevealed ? "Hide" : "Reveal"}</SafeTextMorph>
                       </button>
                     )}
 
@@ -600,7 +631,12 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                 </div>
 
                 {isEditing && (
-                  <div className="p-3.5 rounded-lg border border-neutral-200 bg-neutral-50 space-y-3">
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="p-3.5 rounded-lg border border-neutral-200 bg-neutral-50 space-y-3"
+                  >
                     <div className="space-y-1">
                       <label
                         htmlFor={`edit-env-${env.id}`}
@@ -666,7 +702,7 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                         </button>
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 )}
               </div>
             );

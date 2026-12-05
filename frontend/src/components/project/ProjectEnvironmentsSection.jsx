@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { GitBranch, Layers, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 export default function ProjectEnvironmentsSection({
   projectId,
@@ -123,7 +125,7 @@ export default function ProjectEnvironmentsSection({
                 Environment Configurations
               </h2>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-neutral-200 bg-white text-[11px] font-mono text-neutral-600 tabular-nums">
-                {environments.length}
+                <SafeTextMorph numbers>{String(environments.length)}</SafeTextMorph>
               </span>
             </div>
             <p className="text-xs text-neutral-500 mt-0.5">
@@ -203,7 +205,7 @@ export default function ProjectEnvironmentsSection({
                 value={installCommand}
                 onChange={(e) => setInstallCommand(e.target.value)}
                 placeholder="npm ci"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
               />
             </div>
 
@@ -218,7 +220,7 @@ export default function ProjectEnvironmentsSection({
                 value={buildCommand}
                 onChange={(e) => setBuildCommand(e.target.value)}
                 placeholder="npm run build:staging"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
               />
             </div>
 
@@ -233,7 +235,7 @@ export default function ProjectEnvironmentsSection({
                 value={outputDirectory}
                 onChange={(e) => setOutputDirectory(e.target.value)}
                 placeholder="dist"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
               />
             </div>
 
@@ -248,7 +250,7 @@ export default function ProjectEnvironmentsSection({
                 value={startCommand}
                 onChange={(e) => setStartCommand(e.target.value)}
                 placeholder="Optional start command override"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-neutral-200 rounded-lg text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
               />
             </div>
           </div>
@@ -267,7 +269,17 @@ export default function ProjectEnvironmentsSection({
       )}
 
       {loading ? (
-        <div className="p-6 text-xs text-neutral-500">Loading environment profiles...</div>
+        <div className="divide-y divide-neutral-100" aria-busy="true">
+          {[1, 2].map((i) => (
+            <div key={i} className="px-5 py-4 flex items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="h-4 w-36 bg-neutral-200/70 rounded animate-pulse" />
+                <div className="h-3 w-52 bg-neutral-100 rounded animate-pulse" />
+              </div>
+              <div className="h-7 w-7 bg-neutral-100 rounded-md animate-pulse" />
+            </div>
+          ))}
+        </div>
       ) : environments.length === 0 ? (
         <div className="p-10 text-center space-y-2">
           <Layers className="w-5 h-5 text-neutral-300 mx-auto" />
@@ -278,8 +290,14 @@ export default function ProjectEnvironmentsSection({
         </div>
       ) : (
         <div className="divide-y divide-neutral-100">
-          {environments.map((env) => (
-            <div key={env.id} className="px-5 py-4 flex items-start justify-between gap-4 hover:bg-neutral-50/50 transition-colors">
+          {environments.map((env, idx) => (
+            <motion.div
+              key={env.id}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, delay: Math.min(idx * 0.03, 0.15) }}
+              className="px-5 py-4 flex items-start justify-between gap-4 hover:bg-neutral-50/50 transition-colors"
+            >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-mono font-semibold text-neutral-950">{env.name}</span>
@@ -307,12 +325,12 @@ export default function ProjectEnvironmentsSection({
                   aria-label={`Delete environment ${env.name}`}
                   onClick={() => handleDelete(env.id)}
                   disabled={deletingId === env.id}
-                  className="p-1.5 text-neutral-500 hover:text-red-600 border border-neutral-200 rounded-md bg-white transition-colors shrink-0"
+                  className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-100 rounded-md transition-colors shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
-            </div>
+            </motion.div>
           ))}
         </div>
       )}

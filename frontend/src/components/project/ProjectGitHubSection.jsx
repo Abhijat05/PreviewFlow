@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -351,35 +352,54 @@ export default function ProjectGitHubSection({
               </p>
             </div>
 
-            <div className="inline-flex bg-neutral-100 p-1 rounded-lg border border-neutral-200">
+            <div className="inline-flex bg-neutral-200/70 p-0.5 rounded-lg">
               <button
                 type="button"
                 aria-pressed={branchMode === "all"}
                 onClick={() => setBranchMode("all")}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                className={`relative z-10 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   branchMode === "all"
-                    ? "bg-white text-neutral-950 shadow-xs"
+                    ? "text-neutral-950"
                     : "text-neutral-600 hover:text-neutral-900"
                 }`}
               >
+                {branchMode === "all" && (
+                  <motion.span
+                    layoutId="github-branch-mode-pill"
+                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                    className="absolute inset-0 bg-white rounded-md shadow-xs -z-10"
+                  />
+                )}
                 All base branches
               </button>
               <button
                 type="button"
                 aria-pressed={branchMode === "selected"}
                 onClick={() => setBranchMode("selected")}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                className={`relative z-10 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   branchMode === "selected"
-                    ? "bg-white text-neutral-950 shadow-xs"
+                    ? "text-neutral-950"
                     : "text-neutral-600 hover:text-neutral-900"
                 }`}
               >
+                {branchMode === "selected" && (
+                  <motion.span
+                    layoutId="github-branch-mode-pill"
+                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                    className="absolute inset-0 bg-white rounded-md shadow-xs -z-10"
+                  />
+                )}
                 Selected branches
               </button>
             </div>
 
             {branchMode === "selected" && (
-              <div className="p-4 rounded-lg border border-neutral-200 bg-neutral-50/50 space-y-3">
+              <motion.div
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.16 }}
+                className="p-4 rounded-lg border border-neutral-200 bg-neutral-50/50 space-y-3"
+              >
                 {hasLiveBranches && (
                   <div className="space-y-2">
                     <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-500">
@@ -461,7 +481,7 @@ export default function ProjectGitHubSection({
                     Select at least one branch above or add a branch tag manually.
                   </p>
                 )}
-              </div>
+              </motion.div>
             )}
           </div>
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   AlertCircle,
   Ban,
@@ -19,6 +20,7 @@ import {
   XCircle
 } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 const STATUS_FILTERS = [
   { value: "ALL", label: "All" },
@@ -240,7 +242,7 @@ export default function ProjectBuildHistory({
                 Build History
               </h2>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-neutral-200 bg-white text-[11px] font-mono text-neutral-600 tabular-nums">
-                {total}
+                <SafeTextMorph numbers>{String(total)}</SafeTextMorph>
               </span>
             </div>
             <p className="text-xs text-neutral-500 mt-0.5">
@@ -251,8 +253,17 @@ export default function ProjectBuildHistory({
 
         <div className="flex flex-wrap items-center gap-2">
           {stats && stats.successRate !== null && stats.successRate !== undefined && (
-            <span className="inline-flex items-center px-2.5 py-1 rounded-md border border-neutral-200 bg-white text-xs font-mono text-neutral-700">
-              {stats.successRate}% pass rate
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-neutral-200 bg-white text-xs font-mono text-neutral-700 tabular-nums">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  stats.successRate >= 80
+                    ? "bg-emerald-500"
+                    : stats.successRate >= 50
+                      ? "bg-amber-500"
+                      : "bg-red-500"
+                }`}
+              />
+              <SafeTextMorph numbers>{`${stats.successRate}% pass rate`}</SafeTextMorph>
             </span>
           )}
           <button
@@ -309,7 +320,7 @@ export default function ProjectBuildHistory({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by build status">
+        <div className="inline-flex flex-wrap items-center bg-neutral-200/70 p-0.5 rounded-lg gap-0.5" role="group" aria-label="Filter by build status">
           {STATUS_FILTERS.map((opt) => {
             const active = statusFilter === opt.value;
             return (
@@ -318,12 +329,17 @@ export default function ProjectBuildHistory({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setStatusFilter(opt.value)}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-                  active
-                    ? "bg-neutral-900 text-white border-neutral-900"
-                    : "bg-white text-neutral-600 border-neutral-200 hover:border-neutral-300 hover:text-neutral-900"
+                className={`relative z-10 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                  active ? "text-white" : "text-neutral-600 hover:text-neutral-950"
                 }`}
               >
+                {active && (
+                  <motion.span
+                    layoutId="project-build-status-pill"
+                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                    className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
+                  />
+                )}
                 {opt.label}
               </button>
             );
@@ -398,7 +414,7 @@ export default function ProjectBuildHistory({
         )
       ) : (
         <div className="divide-y divide-neutral-100">
-          {builds.map((build) => {
+          {builds.map((build, idx) => {
             const meta = getStatusMeta(build.status);
             const StatusIcon = meta.icon;
             const upperStatus = String(build.status || "").toUpperCase();
@@ -416,13 +432,16 @@ export default function ProjectBuildHistory({
             );
 
             return (
-              <div
+              <motion.div
                 key={build.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.18, delay: Math.min(idx * 0.025, 0.15) }}
                 className="px-5 py-4 hover:bg-neutral-50/70 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono font-semibold text-neutral-950">
+                    <span className="text-xs font-mono font-semibold text-neutral-950 tabular-nums">
                       #{build.buildNumber}
                     </span>
 
@@ -434,21 +453,23 @@ export default function ProjectBuildHistory({
                     </span>
 
                     {build.prNumber !== null && build.prNumber !== undefined && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-neutral-50 text-[11px] font-mono text-neutral-700">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-700">
                         <GitPullRequest className="w-3 h-3 text-neutral-400" />
                         PR #{build.prNumber}
                       </span>
                     )}
 
                     {build.branch && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white text-[11px] font-mono text-neutral-700 max-w-[200px] truncate">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-600 max-w-[200px] truncate">
+                        <span className="text-neutral-300">·</span>
                         <GitBranch className="w-3 h-3 text-neutral-400 shrink-0" />
                         <span className="truncate">{build.branch}</span>
                       </span>
                     )}
 
                     {shortSha && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-600">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-500">
+                        <span className="text-neutral-300">·</span>
                         <GitCommit className="w-3 h-3 text-neutral-400" />
                         {shortSha}
                       </span>
@@ -457,7 +478,7 @@ export default function ProjectBuildHistory({
                     {Number(build.annotationCount) > 0 && build.previewId && (
                       <Link
                         to={`/previews/${build.previewId}`}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white hover:bg-neutral-50 text-[11px] font-mono text-neutral-700"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white hover:bg-neutral-50 text-[11px] font-mono text-neutral-700 transition-colors"
                         title="View deployment annotations"
                       >
                         <MessageSquare className="w-3 h-3 text-neutral-400" />
@@ -469,10 +490,10 @@ export default function ProjectBuildHistory({
                   </div>
 
                   {build.commitMessage && (
-                    <p className="text-xs text-neutral-700 truncate">{build.commitMessage}</p>
+                    <p className="text-sm font-medium text-neutral-900 truncate">{build.commitMessage}</p>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-neutral-500">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-neutral-500 tabular-nums">
                     {duration && (
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3 h-3 text-neutral-400" />
@@ -501,12 +522,12 @@ export default function ProjectBuildHistory({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {build.previewId && (
                     <>
                       <Link
                         to={`/previews/${build.previewId}`}
-                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                        className="px-2.5 py-1.5 text-xs font-medium bg-neutral-100/80 hover:bg-neutral-200/70 text-neutral-900 rounded-md inline-flex items-center gap-1.5 transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5 text-neutral-500" />
                         Details
@@ -514,7 +535,7 @@ export default function ProjectBuildHistory({
                       <button
                         type="button"
                         onClick={() => onViewLogs?.(build.previewId)}
-                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                        className="px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 rounded-md inline-flex items-center gap-1.5 transition-colors"
                       >
                         <Terminal className="w-3.5 h-3.5 text-neutral-500" />
                         Logs
@@ -533,13 +554,13 @@ export default function ProjectBuildHistory({
                           ? "Cannot redeploy while build is in flight"
                           : `Redeploy commit ${shortSha}`
                     }
-                    className="px-2.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+                    className="px-2.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-md inline-flex items-center gap-1.5 transition-colors ml-0.5"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isRedeploying ? "animate-spin" : ""}`} />
                     Redeploy commit
                   </button>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>

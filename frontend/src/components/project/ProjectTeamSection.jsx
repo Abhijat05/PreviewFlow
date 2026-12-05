@@ -1,6 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { Loader2, Shield, Trash2, UserPlus, Users } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
+
+const ROLE_AVATAR_TONES = {
+  OWNER: "bg-neutral-900 text-white",
+  ADMIN: "bg-indigo-100 text-indigo-800",
+  DEVELOPER: "bg-emerald-100 text-emerald-800",
+  VIEWER: "bg-neutral-200 text-neutral-700"
+};
 
 const ROLE_LABELS = {
   OWNER: "Owner",
@@ -160,7 +169,7 @@ export default function ProjectTeamSection({
                 Team Access &amp; Collaborators
               </h2>
               <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-neutral-200 bg-white text-[11px] font-mono text-neutral-600 tabular-nums">
-                {members.length}
+                <SafeTextMorph numbers>{String(members.length)}</SafeTextMorph>
               </span>
             </div>
             <p className="text-xs text-neutral-500 mt-0.5">
@@ -227,12 +236,14 @@ export default function ProjectTeamSection({
           </p>
         ) : (
           <ul className="divide-y divide-neutral-100 border border-neutral-200 rounded-lg overflow-hidden">
-            {members.map((member) => {
+            {members.map((member, idx) => {
               const handle = member.user?.githubUsername || member.invitedHandle;
               const displayPrimary = member.user?.name || (handle ? `@${handle}` : member.invitedEmail) || "User";
               const displaySub = handle
                 ? `@${handle}`
                 : member.user?.email || member.invitedEmail || "";
+              const initialSource = displayPrimary.replace(/^@/, "").trim();
+              const initialChar = (initialSource.charAt(0) || "U").toUpperCase();
               const isBusy = busyId === member.id;
               const canModifyRow =
                 canManage &&
@@ -240,28 +251,41 @@ export default function ProjectTeamSection({
                 (isOwner || member.role !== "ADMIN");
 
               return (
-                <li
+                <motion.li
                   key={member.id}
-                  className="px-4 py-3 bg-white flex flex-wrap items-center justify-between gap-3"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, delay: Math.min(idx * 0.025, 0.15) }}
+                  className="px-4 py-3 bg-white hover:bg-neutral-50/60 transition-colors flex flex-wrap items-center justify-between gap-3"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-neutral-950 truncate">
-                        {displayPrimary}
-                      </span>
-                      {member.status === "PENDING" ? (
-                        <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-semibold uppercase tracking-wider">
-                          Pending
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
+                        ROLE_AVATAR_TONES[member.role] || ROLE_AVATAR_TONES.VIEWER
+                      }`}
+                    >
+                      {initialChar}
+                    </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-neutral-950 truncate">
+                          {displayPrimary}
                         </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-semibold uppercase tracking-wider">
-                          Active
-                        </span>
+                        {member.status === "PENDING" ? (
+                          <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-semibold uppercase tracking-wider">
+                            Pending
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-semibold uppercase tracking-wider">
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      {displaySub && displaySub !== displayPrimary && (
+                        <p className="text-xs font-mono text-neutral-500">{displaySub}</p>
                       )}
                     </div>
-                    {displaySub && displaySub !== displayPrimary && (
-                      <p className="text-xs font-mono text-neutral-500">{displaySub}</p>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
@@ -303,7 +327,7 @@ export default function ProjectTeamSection({
                       </span>
                     )}
                   </div>
-                </li>
+                </motion.li>
               );
             })}
           </ul>

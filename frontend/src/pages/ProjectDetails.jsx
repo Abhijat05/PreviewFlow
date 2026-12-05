@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   AlertCircle,
   Archive,
@@ -21,6 +22,7 @@ import Logs from "./Logs.jsx";
 import Toast from "../components/Toast.jsx";
 import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
 import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
+import { SafeTextMorph } from "../components/ui/text-morph.jsx";
 import ProjectBuildHistory from "../components/project/ProjectBuildHistory.jsx";
 import ProjectGeneralSection from "../components/project/ProjectGeneralSection.jsx";
 import ProjectBuildSettingsSection from "../components/project/ProjectBuildSettingsSection.jsx";
@@ -147,6 +149,15 @@ export default function ProjectDetails() {
     fetchProject();
   }, [fetchProject]);
 
+  useEffect(() => {
+    if (!activeLogId) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setActiveLogId(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeLogId]);
+
   const handleTabChange = useCallback(
     (tab) => {
       setSearchParams((prev) => {
@@ -231,9 +242,9 @@ export default function ProjectDetails() {
 
       {/* Workspace Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
-        <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-4">
+        <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <div className="flex items-center gap-3 flex-1 min-w-0">
               <button
                 type="button"
                 onClick={() => navigate("/dashboard")}
@@ -243,13 +254,15 @@ export default function ProjectDetails() {
                 Back to Dashboard
               </button>
 
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-xl font-semibold tracking-tight text-neutral-950 truncate">
+              <div className="h-6 w-px bg-neutral-200 shrink-0 hidden sm:block" aria-hidden="true" />
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-neutral-950 truncate min-w-0">
                     {displayTitle}
                   </h1>
                   {isArchived && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
+                    <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
                       <Archive className="w-3 h-3" />
                       Archived
                     </span>
@@ -261,125 +274,97 @@ export default function ProjectDetails() {
                     href={`https://github.com/${repoSlug}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono text-neutral-500 hover:text-neutral-900 transition-colors"
+                    className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono text-neutral-500 hover:text-neutral-900 transition-colors max-w-full truncate"
                   >
-                    <span>{repoSlug}</span>
-                    <ExternalLink className="w-3 h-3" />
+                    <span className="truncate">{repoSlug}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
                 )}
               </div>
             </div>
 
             {/* Section Tabs & Notification Center */}
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <NotificationCenter showToast={showToast} fetchOnOpenOnly />
 
               <div
                 role="group"
                 aria-label="Project sections"
-                className="inline-flex bg-neutral-100 border border-neutral-200 p-1 rounded-lg text-xs shadow-sm"
+                className="inline-flex flex-wrap bg-neutral-200/70 p-0.5 rounded-lg text-xs"
               >
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "builds"}
-                  onClick={() => handleTabChange("builds")}
-                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    activeTab === "builds"
-                      ? "bg-white text-neutral-950 shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
-                  }`}
-                >
-                  <History className="w-3.5 h-3.5" />
-                  Build History
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "domains"}
-                  onClick={() => handleTabChange("domains")}
-                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    activeTab === "domains"
-                      ? "bg-white text-neutral-950 shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  Domains
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "environments"}
-                  onClick={() => handleTabChange("environments")}
-                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    activeTab === "environments"
-                      ? "bg-white text-neutral-950 shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  Environments
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "team"}
-                  onClick={() => handleTabChange("team")}
-                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    activeTab === "team"
-                      ? "bg-white text-neutral-950 shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
-                  }`}
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  Team
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "settings"}
-                  onClick={() => handleTabChange("settings")}
-                  className={`px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    activeTab === "settings"
-                      ? "bg-white text-neutral-950 shadow-sm"
-                      : "text-neutral-600 hover:text-neutral-900"
-                  }`}
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                  Settings
-                </button>
+                {[
+                  { key: "builds", label: "Build History", icon: History },
+                  { key: "domains", label: "Domains", icon: Globe },
+                  { key: "environments", label: "Environments", icon: Layers },
+                  { key: "team", label: "Team", icon: Users },
+                  { key: "settings", label: "Settings", icon: Settings }
+                ].map((tabItem) => {
+                  const Icon = tabItem.icon;
+                  const isActive = activeTab === tabItem.key;
+                  return (
+                    <button
+                      key={tabItem.key}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => handleTabChange(tabItem.key)}
+                      className={`relative z-10 px-3 py-1.5 rounded-md font-medium inline-flex items-center gap-1.5 transition-colors ${
+                        isActive ? "text-white" : "text-neutral-600 hover:text-neutral-950"
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="project-tab-pill"
+                          transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                          className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
+                        />
+                      )}
+                      <Icon className="w-3.5 h-3.5" />
+                      {tabItem.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
           {/* Project Metadata Strip */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-2 border-t border-neutral-100 text-[11px] text-neutral-600">
             <FrameworkBadge framework={project?.framework} />
 
-            {project?.rootDirectory && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white font-mono text-neutral-700">
-                root: {project.rootDirectory}
-              </span>
-            )}
-
             {project?.defaultBranch && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white font-mono text-neutral-700">
+              <span className="inline-flex items-center gap-1 font-mono text-neutral-700">
                 <GitBranch className="w-3 h-3 text-neutral-400" />
                 {project.defaultBranch}
               </span>
             )}
 
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white text-neutral-600">
+            {project?.rootDirectory && (
+              <span className="inline-flex items-center gap-1 font-mono text-neutral-600">
+                <span className="text-neutral-300">·</span>
+                root: {project.rootDirectory}
+              </span>
+            )}
+
+            <span className="inline-flex items-center gap-1 text-neutral-600">
+              <span className="text-neutral-300">·</span>
               <Webhook className="w-3 h-3 text-neutral-400" />
               {project?.hasWebhook ? "Webhook active" : "Manual sync"}
             </span>
 
             {typeof envVarCount === "number" && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-neutral-200 bg-white font-mono text-neutral-700">
+              <span className="inline-flex items-center gap-1 font-mono text-neutral-700 tabular-nums">
+                <span className="text-neutral-300">·</span>
                 <KeyRound className="w-3 h-3 text-neutral-400" />
                 {envVarCount} {envVarCount === 1 ? "env var" : "env vars"}
               </span>
             )}
 
             {activePreviewCount > 0 && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 font-medium text-emerald-700">
-                {activePreviewCount} active {activePreviewCount === 1 ? "preview" : "previews"}
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 font-medium text-emerald-700 ml-auto">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                <SafeTextMorph numbers>
+                  {`${activePreviewCount} active ${activePreviewCount === 1 ? "preview" : "previews"}`}
+                </SafeTextMorph>
               </span>
             )}
           </div>
@@ -388,74 +373,83 @@ export default function ProjectDetails() {
 
       {/* Workspace Body */}
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-8">
-        {activeTab === "builds" ? (
-          <ProjectBuildHistory
-            projectId={project.id}
-            isArchived={isArchived}
-            onViewLogs={(previewId) => setActiveLogId(previewId)}
-            showToast={showToast}
-          />
-        ) : activeTab === "domains" ? (
-          <ProjectDomainsSection
-            projectId={project.id}
-            previews={previews}
-            currentUserRole={project.currentUserRole || "OWNER"}
-            showToast={showToast}
-          />
-        ) : activeTab === "environments" ? (
-          <ProjectEnvironmentsSection
-            projectId={project.id}
-            currentUserRole={project.currentUserRole || "OWNER"}
-            showToast={showToast}
-          />
-        ) : activeTab === "team" ? (
-          <ProjectTeamSection
-            projectId={project.id}
-            currentUserRole={project.currentUserRole || "OWNER"}
-            showToast={showToast}
-          />
-        ) : (
-          <div className="space-y-6">
-            <ProjectGeneralSection
-              project={project}
-              onUpdated={handleProjectUpdated}
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {activeTab === "builds" ? (
+            <ProjectBuildHistory
+              projectId={project.id}
+              isArchived={isArchived}
+              onViewLogs={(previewId) => setActiveLogId(previewId)}
               showToast={showToast}
             />
-            <ProjectBuildSettingsSection
-              project={project}
-              onUpdated={handleProjectUpdated}
+          ) : activeTab === "domains" ? (
+            <ProjectDomainsSection
+              projectId={project.id}
+              previews={previews}
+              currentUserRole={project.currentUserRole || "OWNER"}
               showToast={showToast}
             />
-            <ProjectGitHubSection
-              project={project}
-              userTier={userTier}
-              onUpdated={handleProjectUpdated}
+          ) : activeTab === "environments" ? (
+            <ProjectEnvironmentsSection
+              projectId={project.id}
+              currentUserRole={project.currentUserRole || "OWNER"}
               showToast={showToast}
             />
-            <ProjectEnvVarsSection projectId={project.id} showToast={showToast} />
-            <ProjectDangerZone
-              project={project}
-              onArchivedChange={handleProjectUpdated}
-              onDeleted={handleProjectDeleted}
+          ) : activeTab === "team" ? (
+            <ProjectTeamSection
+              projectId={project.id}
+              currentUserRole={project.currentUserRole || "OWNER"}
               showToast={showToast}
             />
-          </div>
-        )}
+          ) : (
+            <div className="space-y-6">
+              <ProjectGeneralSection
+                project={project}
+                onUpdated={handleProjectUpdated}
+                showToast={showToast}
+              />
+              <ProjectBuildSettingsSection
+                project={project}
+                onUpdated={handleProjectUpdated}
+                showToast={showToast}
+              />
+              <ProjectGitHubSection
+                project={project}
+                userTier={userTier}
+                onUpdated={handleProjectUpdated}
+                showToast={showToast}
+              />
+              <ProjectEnvVarsSection projectId={project.id} showToast={showToast} />
+              <ProjectDangerZone
+                project={project}
+                onArchivedChange={handleProjectUpdated}
+                onDeleted={handleProjectDeleted}
+                showToast={showToast}
+              />
+            </div>
+          )}
+        </motion.div>
       </main>
 
       {/* Logs Slide-Over Drawer */}
-      {activeLogId && (
-        <>
-          <div
-            className="fixed inset-0 bg-neutral-900/20 backdrop-blur-[2px] z-40 transition-opacity duration-300"
-            onClick={() => setActiveLogId(null)}
-            aria-hidden="true"
-          />
-          <div className="fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50">
-            <Logs previewId={activeLogId} onClose={() => setActiveLogId(null)} />
-          </div>
-        </>
-      )}
+      <div
+        className={`fixed inset-0 bg-neutral-900/20 backdrop-blur-[2px] z-40 transition-opacity duration-300 ${
+          activeLogId ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        }`}
+        onClick={() => setActiveLogId(null)}
+        aria-hidden="true"
+      />
+      <div
+        className={`fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
+          activeLogId ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
+        {activeLogId && <Logs previewId={activeLogId} onClose={() => setActiveLogId(null)} />}
+      </div>
     </div>
   );
 }

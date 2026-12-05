@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   Archive,
@@ -227,20 +228,29 @@ export default function ProjectDangerZone({
       </section>
 
       {/* Permanent Delete Confirmation Modal */}
-      {deleteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div
-            className="absolute inset-0 bg-neutral-950/30 backdrop-blur-[1px]"
-            onClick={closeDeleteModal}
-            aria-hidden="true"
-          />
+      <AnimatePresence>
+        {deleteOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="absolute inset-0 bg-neutral-950/30 backdrop-blur-[1px]"
+              onClick={closeDeleteModal}
+              aria-hidden="true"
+            />
 
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Confirm project deletion"
-            className="relative z-10 bg-white border border-neutral-200 rounded-xl shadow-xl max-w-md w-full p-6 space-y-4"
-          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Confirm project deletion"
+              initial={{ opacity: 0, scale: 0.96, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 bg-white border border-neutral-200 rounded-xl shadow-xl max-w-md w-full p-6 space-y-4"
+            >
             <div className="flex items-start justify-between gap-3">
               <div className="w-10 h-10 bg-red-50 border border-red-200 rounded-full flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5 text-red-600" />
@@ -311,9 +321,10 @@ export default function ProjectDangerZone({
                 </button>
               </div>
             </form>
-          </div>
+          </motion.div>
         </div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

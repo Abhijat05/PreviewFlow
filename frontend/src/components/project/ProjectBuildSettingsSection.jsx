@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { FolderTree, Loader2, RotateCcw, Save, TerminalSquare } from "lucide-react";
 import api from "../../api.js";
 
@@ -302,7 +303,12 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
         </div>
 
         {(workspaceCandidates.length > 0 || hints?.packageManager) && (
-          <div className="p-3 bg-neutral-50 border border-neutral-200 rounded-lg space-y-2">
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16 }}
+            className="p-3 bg-neutral-50 border border-neutral-200 rounded-lg space-y-2"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
               <span>
                 Detected workspace package manager:{" "}
@@ -338,7 +344,7 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
                 ))}
               </div>
             )}
-          </div>
+          </motion.div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -432,8 +438,8 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
             />
           </div>
 
-          <div className="flex items-center pt-5">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer">
+          <div className="flex items-center md:pt-5">
+            <label className="w-full px-3 py-2 rounded-lg border border-neutral-200/80 bg-neutral-50/70 inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer hover:border-neutral-300 transition-colors">
               <input
                 type="checkbox"
                 checked={autoRestartUnhealthy}
@@ -446,14 +452,19 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
         </div>
 
         <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={handleResetOverrides}
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-600 hover:text-neutral-900 rounded-md inline-flex items-center gap-1.5 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Overrides
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleResetOverrides}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-600 hover:text-neutral-900 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Overrides
+            </button>
+            <span className="text-[11px] text-neutral-500 hidden sm:inline">
+              Defaults from <span className="font-medium text-neutral-700">{activePresetMeta.label}</span>
+            </span>
+          </div>
 
           <button
             type="submit"
