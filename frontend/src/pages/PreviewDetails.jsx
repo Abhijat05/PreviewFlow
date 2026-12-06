@@ -89,6 +89,7 @@ export default function PreviewDetails() {
   const [aliases, setAliases] = useState([]);
   const [healthChecks, setHealthChecks] = useState([]);
   const [liveStage, setLiveStage] = useState(null);
+  const [recentLogLines, setRecentLogLines] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -157,12 +158,23 @@ export default function PreviewDetails() {
 
   useEffect(() => {
     setLiveStage(null);
+    setRecentLogLines([]);
     fetchPreview();
   }, [fetchPreview]);
 
   useEffect(() => {
     if (!id || !socket) return;
     joinPreview?.(id);
+
+    const handleLogChunk = ({ chunk } = {}) => {
+      if (!chunk) return;
+      const lines = String(chunk)
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) return;
+      setRecentLogLines((prev) => [...prev, ...lines].slice(-30));
+    };
 
     const handleStatusUpdate = (payload) => {
       if (!payload || payload.previewId !== id) return;
@@ -198,9 +210,11 @@ export default function PreviewDetails() {
       }
     };
 
+    socket.on?.("log", handleLogChunk);
     socket.on?.("preview-status-update", handleStatusUpdate);
     socket.on?.("preview-health-update", handleHealthUpdate);
     return () => {
+      socket.off?.("log", handleLogChunk);
       socket.off?.("preview-status-update", handleStatusUpdate);
       socket.off?.("preview-health-update", handleHealthUpdate);
       leavePreview?.(id);
@@ -226,6 +240,7 @@ export default function PreviewDetails() {
     setRedeploying(true);
     try {
       await api.post(`/api/preview/${preview.id}/rebuild`, {});
+      setRecentLogLines([]);
       setLiveStage("queued");
       setPreview((prev) => (prev ? { ...prev, status: "building" } : prev));
       showToast("Redeploy queued cleanly.", "success");
@@ -444,7 +459,13 @@ export default function PreviewDetails() {
       </header>
 
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-8 space-y-6">
-        <PreviewBuildProgress preview={preview} latestBuild={latestBuild} liveStage={liveStage} />
+        <PreviewBuildProgress
+          preview={preview}
+          project={project}
+          latestBuild={latestBuild}
+          liveStage={liveStage}
+          recentLogLines={recentLogLines}
+        />
 
         <PreviewExpirationCard
           preview={preview}

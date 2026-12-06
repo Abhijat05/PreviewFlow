@@ -4,6 +4,7 @@ import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import PreviewDetails from "../pages/PreviewDetails.jsx";
+import PreviewBuildProgress from "../components/preview/PreviewBuildProgress.jsx";
 import api from "../api.js";
 
 const mockJoinPreview = vi.fn();
@@ -539,5 +540,69 @@ describe("PreviewDetails Workspace (Phase 4C)", () => {
       expect(screen.getAllByText("Stopped").length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/OOMKilled/)).toBeInTheDocument();
     });
+  });
+
+  it("supports expandable pipeline sub-steps, live phase progress, and inline approval gate", async () => {
+    const user = userEvent.setup();
+    const onApprove = vi.fn();
+    const onDecline = vi.fn();
+
+    const { rerender } = render(
+      <PreviewBuildProgress
+        preview={{ ...samplePreview, status: "building", url: null }}
+        project={{ ...sampleProject, hasWebhook: true, rootDirectory: "apps/web", healthCheckPath: "/healthz" }}
+        latestBuild={{ ...sampleBuilds[0], durationSec: null, startedAt: new Date().toISOString() }}
+        liveStage="building"
+      />
+    );
+
+    // Building stage auto-expands with 2/5 completed steps and sub-step artifacts
+    expect(screen.getByText("2/5")).toBeInTheDocument();
+    expect(screen.getByText("Building")).toBeInTheDocument();
+    expect(screen.getByText("Prepared container build context")).toBeInTheDocument();
+    expect(screen.getByText("apps/web")).toBeInTheDocument();
+
+    // Completed step starts collapsed and expands on click
+    const queuedBtn = screen.getByRole("button", { name: /queued/i });
+    expect(queuedBtn).toHaveAttribute("aria-expanded", "false");
+    await user.click(queuedBtn);
+    expect(queuedBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("HMAC-SHA256")).toBeInTheDocument();
+
+    // Live completion auto-updates counter to 5/5 and collapses stages
+    rerender(
+      <PreviewBuildProgress
+        preview={samplePreview}
+        project={{ ...sampleProject, hasWebhook: true, rootDirectory: "apps/web", healthCheckPath: "/healthz" }}
+        latestBuild={sampleBuilds[0]}
+        liveStage="live"
+      />
+    );
+    await waitFor(() => {
+      expect(screen.getByText("5/5")).toBeInTheDocument();
+    });
+
+    // Optional inline approval gate renders "Needs you" -> "Approve"
+    rerender(
+      <PreviewBuildProgress
+        preview={{ ...samplePreview, status: "building" }}
+        project={sampleProject}
+        latestBuild={sampleBuilds[0]}
+        liveStage="live"
+        approvalGate={{
+          stageKey: "live",
+          message: "Promote PR #21 to staging alias?",
+          approveLabel: "Approve Promotion"
+        }}
+        onApprove={onApprove}
+        onDecline={onDecline}
+      />
+    );
+
+    const needsYouBtn = screen.getByRole("button", { name: /needs you/i });
+    await user.click(needsYouBtn);
+    expect(screen.getByText("Promote PR #21 to staging alias?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Approve Promotion" }));
+    expect(onApprove).toHaveBeenCalledTimes(1);
   });
 });
