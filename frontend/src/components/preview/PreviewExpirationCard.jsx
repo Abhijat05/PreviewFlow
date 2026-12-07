@@ -1,6 +1,8 @@
 import React, { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Clock, Loader2, Trash2 } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 const TTL_PRESETS = [
   { label: "24h", ttlHours: 24 },
@@ -34,13 +36,16 @@ export default function PreviewExpirationCard({
   onCleanedUp,
   showToast
 }) {
+  const shouldReduceMotion = useReducedMotion();
   const [updatingTtl, setUpdatingTtl] = useState(false);
   const [cleaningUp, setCleaningUp] = useState(false);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [selectedTtl, setSelectedTtl] = useState(undefined);
 
   const isDeleted = String(preview?.status || "").toLowerCase() === "deleted";
 
   const handleSetTtl = async (ttlHours) => {
+    setSelectedTtl(ttlHours);
     setUpdatingTtl(true);
     try {
       const res = await api.patch(`/api/previews/${preview.id}/expiration`, { ttlHours });
@@ -93,76 +98,116 @@ export default function PreviewExpirationCard({
   return (
     <section
       aria-label="Preview expiration and cleanup controls"
-      className="bg-white border border-neutral-200 rounded-xl shadow-sm p-6 space-y-4"
+      className="bg-white border border-neutral-200 rounded-xl shadow-xs overflow-hidden"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-700 shrink-0">
+          <div className="p-2 rounded-lg bg-neutral-50 border border-neutral-200 text-neutral-700 shrink-0">
             <Clock className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-neutral-950">Expiration & Cleanup</h2>
-            <p className="text-xs text-neutral-600 mt-0.5">
-              {formatExpiryCountdown(preview?.expiresAt)}
+            <h2 className="text-sm font-semibold tracking-tight text-neutral-950">
+              Expiration & Cleanup
+            </h2>
+            <p className="text-xs text-neutral-600 mt-0.5 tabular-nums">
+              <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                {formatExpiryCountdown(preview?.expiresAt)}
+              </SafeTextMorph>
             </p>
             {preview?.expiresAt && (
-              <p className="text-[11px] font-mono text-neutral-400 mt-0.5">
+              <p className="text-[11px] font-mono text-neutral-400 mt-0.5 tabular-nums">
                 {new Date(preview.expiresAt).toLocaleString()}
               </p>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div
             role="group"
             aria-label="Set preview expiration TTL"
             className="inline-flex bg-neutral-100 border border-neutral-200 p-0.5 rounded-lg text-xs"
           >
-            {TTL_PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                disabled={updatingTtl || isDeleted}
-                onClick={() => handleSetTtl(preset.ttlHours)}
-                className="px-2.5 py-1 rounded-md font-medium text-neutral-700 hover:bg-white hover:text-neutral-950 disabled:opacity-40 transition-colors"
-              >
-                {preset.label}
-              </button>
-            ))}
+            {TTL_PRESETS.map((preset) => {
+              const isActive =
+                selectedTtl !== undefined
+                  ? selectedTtl === preset.ttlHours
+                  : !preview?.expiresAt && preset.ttlHours === null;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  aria-pressed={isActive}
+                  disabled={updatingTtl || isDeleted}
+                  onClick={() => handleSetTtl(preset.ttlHours)}
+                  className={`relative px-2.5 py-1 rounded-md font-medium tabular-nums transition-[transform,color] duration-150 enabled:active:scale-[0.97] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20 ${
+                    isActive
+                      ? "text-neutral-950"
+                      : "text-neutral-600 hover:text-neutral-950"
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="preview-ttl-pill"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", duration: 0.35, bounce: 0 }
+                      }
+                      className="absolute inset-0 bg-white rounded-md shadow-2xs border border-neutral-200/80"
+                    />
+                  )}
+                  <span className="relative z-10">{preset.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {!isDeleted && (
             confirmCleanup ? (
-              <div className="flex items-center gap-1.5">
+              <motion.div
+                key="confirm-cleanup"
+                initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center gap-1.5"
+              >
                 <button
                   type="button"
                   disabled={cleaningUp}
                   onClick={handleCleanup}
-                  className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5"
+                  className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/30"
                 >
-                  {cleaningUp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                  {cleaningUp ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
                   Confirm Clean Up
                 </button>
                 <button
                   type="button"
                   disabled={cleaningUp}
                   onClick={() => setConfirmCleanup(false)}
-                  className="px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 rounded-md"
+                  className="px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 rounded-md transition-[transform,background-color,color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
                 >
                   Cancel
                 </button>
-              </div>
+              </motion.div>
             ) : (
-              <button
+              <motion.button
+                key="start-cleanup"
+                initial={shouldReduceMotion ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.14 }}
                 type="button"
                 disabled={cleaningUp}
                 onClick={() => setConfirmCleanup(true)}
-                className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 hover:border-red-300 rounded-md inline-flex items-center gap-1.5 transition-[transform,color,background-color,border-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/20"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Clean Up Now
-              </button>
+              </motion.button>
             )
           )}
         </div>

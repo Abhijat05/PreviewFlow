@@ -1,8 +1,10 @@
 import React from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Activity, MemoryStick, Loader2, ArrowDownUp, Clock, AlertCircle } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatBytes, formatPercent, formatUptime } from '../lib/metrics';
 import { usePreviewStats } from '../hooks/usePreviewStats';
+import { SafeTextMorph } from './ui/text-morph.jsx';
 
 // Vercel-style minimalist tooltip
 const CustomTooltip = ({ active, payload, label, unit }) => {
@@ -28,6 +30,7 @@ const CustomTooltip = ({ active, payload, label, unit }) => {
 };
 
 export default function MonitoringPanel({ previewId, status }) {
+  const shouldReduceMotion = useReducedMotion();
   const { history, currentStats, isLoadingHistory, error, peakCpu, peakMemory, peakNetwork, timeRange, setTimeRange } = usePreviewStats(previewId, '1h', 100);
 
   if (status !== 'live' && status !== 'ready') {
@@ -64,41 +67,71 @@ export default function MonitoringPanel({ previewId, status }) {
       
       {/* Segmented Control Header */}
       <div className="flex justify-end mb-4">
-        <div className="inline-flex bg-neutral-100/80 p-0.5 rounded-lg border border-neutral-200/50 items-center">
-          <button 
-            onClick={() => setTimeRange('1h')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ${timeRange === '1h' ? 'bg-white text-neutral-900 shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-neutral-500 hover:text-neutral-800'}`}
-          >
-            Last 1h
-          </button>
-          <button 
-            onClick={() => setTimeRange('24h')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-200 ${timeRange === '24h' ? 'bg-white text-neutral-900 shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'text-neutral-500 hover:text-neutral-800'}`}
-          >
-            Last 24h
-          </button>
+        <div
+          role="group"
+          aria-label="Telemetry time range"
+          className="inline-flex bg-neutral-100 p-0.5 rounded-lg border border-neutral-200 items-center"
+        >
+          {[
+            { value: '1h', label: 'Last 1h' },
+            { value: '24h', label: 'Last 24h' }
+          ].map((opt) => {
+            const isActive = timeRange === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setTimeRange(opt.value)}
+                className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-[transform,color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20 ${
+                  isActive
+                    ? 'text-neutral-950'
+                    : 'text-neutral-500 hover:text-neutral-900'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="monitoring-range-pill"
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: "spring", duration: 0.35, bounce: 0 }
+                    }
+                    className="absolute inset-0 bg-white rounded-md shadow-2xs border border-neutral-200/80"
+                  />
+                )}
+                <span className="relative z-10">{opt.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* CPU Panel */}
-        <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-sm flex flex-col hover:border-neutral-300 transition-colors duration-300">
+        <div className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs flex flex-col hover:border-neutral-300 transition-colors duration-200">
           <div className="flex justify-between items-start mb-6">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-neutral-500 uppercase tracking-widest">
+              <div className="flex items-center gap-2 text-xs font-medium text-neutral-600">
                 <Activity className="w-3.5 h-3.5 text-neutral-800" /> CPU Usage
               </div>
-              <div className="flex items-baseline gap-1">
+              <div className="flex items-baseline gap-1 tabular-nums">
                 <span className="text-4xl font-semibold tracking-tighter text-neutral-900 font-mono">
-                  {formatPercent(currentStats?.cpu).replace('%', '')}
+                  <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                    {formatPercent(currentStats?.cpu).replace('%', '')}
+                  </SafeTextMorph>
                 </span>
                 <span className="text-xl text-neutral-400 font-medium">%</span>
               </div>
             </div>
-            <div className="text-right">
-              <span className="text-[9px] text-neutral-400 uppercase tracking-widest block mb-0.5">Peak</span>
-              <span className="text-xs font-mono font-medium text-neutral-700">{peakCpu}%</span>
+            <div className="text-right tabular-nums">
+              <span className="text-[11px] font-medium text-neutral-500 block mb-0.5">Peak</span>
+              <span className="text-xs font-mono font-medium text-neutral-700">
+                <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                  {`${peakCpu}%`}
+                </SafeTextMorph>
+              </span>
             </div>
           </div>
           
@@ -122,25 +155,31 @@ export default function MonitoringPanel({ previewId, status }) {
         </div>
 
         {/* Memory Panel */}
-        <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-sm flex flex-col hover:border-neutral-300 transition-colors duration-300">
+        <div className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs flex flex-col hover:border-neutral-300 transition-colors duration-200">
           <div className="flex justify-between items-start mb-6">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-neutral-500 uppercase tracking-widest">
+              <div className="flex items-center gap-2 text-xs font-medium text-neutral-600">
                 <MemoryStick className="w-3.5 h-3.5 text-[#0070F3]" /> RAM Usage
               </div>
-              <div className="flex items-baseline gap-1">
+              <div className="flex items-baseline gap-1 tabular-nums">
                 <span className="text-4xl font-semibold tracking-tighter text-neutral-900 font-mono">
-                  {formatBytes(currentStats?.memory).replace(' MB', '')}
+                  <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                    {formatBytes(currentStats?.memory).replace(' MB', '')}
+                  </SafeTextMorph>
                 </span>
                 <span className="text-xl text-neutral-400 font-medium">MB</span>
               </div>
-              <div className="text-[10px] text-neutral-400 font-medium tracking-wide mt-1 uppercase">
+              <div className="text-[11px] text-neutral-500 font-medium mt-1 tabular-nums">
                 Limit: {formatBytes(currentStats?.memoryLimit)} ({formatPercent(currentStats?.memoryPercent)})
               </div>
             </div>
-            <div className="text-right">
-              <span className="text-[9px] text-neutral-400 uppercase tracking-widest block mb-0.5">Peak</span>
-              <span className="text-xs font-mono font-medium text-neutral-700">{peakMemory} MB</span>
+            <div className="text-right tabular-nums">
+              <span className="text-[11px] font-medium text-neutral-500 block mb-0.5">Peak</span>
+              <span className="text-xs font-mono font-medium text-neutral-700">
+                <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                  {`${peakMemory} MB`}
+                </SafeTextMorph>
+              </span>
             </div>
           </div>
 
@@ -167,20 +206,34 @@ export default function MonitoringPanel({ previewId, status }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         
         {/* Network Chart Panel */}
-        <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-sm flex flex-col hover:border-neutral-300 transition-colors duration-300">
+        <div className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs flex flex-col hover:border-neutral-300 transition-colors duration-200">
           <div className="flex justify-between items-start mb-6">
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-neutral-500 uppercase tracking-widest">
+              <div className="flex items-center gap-2 text-xs font-medium text-neutral-600">
                 <ArrowDownUp className="w-3.5 h-3.5 text-emerald-500" /> Network I/O
               </div>
-              <div className="flex items-baseline gap-4 mt-1">
-                <span className="text-sm font-mono font-medium text-neutral-900"><span className="text-neutral-400 mr-1.5 text-[10px] tracking-widest">RX</span>{formatBytes(currentStats?.networkRx)}</span>
-                <span className="text-sm font-mono font-medium text-neutral-900"><span className="text-neutral-400 mr-1.5 text-[10px] tracking-widest">TX</span>{formatBytes(currentStats?.networkTx)}</span>
+              <div className="flex items-baseline gap-4 mt-1 tabular-nums">
+                <span className="text-sm font-mono font-medium text-neutral-900">
+                  <span className="text-neutral-400 mr-1.5 text-[10px] font-sans font-semibold">RX</span>
+                  <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                    {formatBytes(currentStats?.networkRx)}
+                  </SafeTextMorph>
+                </span>
+                <span className="text-sm font-mono font-medium text-neutral-900">
+                  <span className="text-neutral-400 mr-1.5 text-[10px] font-sans font-semibold">TX</span>
+                  <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                    {formatBytes(currentStats?.networkTx)}
+                  </SafeTextMorph>
+                </span>
               </div>
             </div>
-            <div className="text-right">
-              <span className="text-[9px] text-neutral-400 uppercase tracking-widest block mb-0.5">Peak</span>
-              <span className="text-xs font-mono font-medium text-neutral-700">{peakNetwork.toFixed(1)} MB</span>
+            <div className="text-right tabular-nums">
+              <span className="text-[11px] font-medium text-neutral-500 block mb-0.5">Peak</span>
+              <span className="text-xs font-mono font-medium text-neutral-700">
+                <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                  {`${peakNetwork.toFixed(1)} MB`}
+                </SafeTextMorph>
+              </span>
             </div>
           </div>
 
@@ -199,18 +252,20 @@ export default function MonitoringPanel({ previewId, status }) {
         </div>
 
         {/* Uptime Panel */}
-        <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-sm flex flex-col justify-center hover:border-neutral-300 transition-colors duration-300">
+        <div className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs flex flex-col justify-center hover:border-neutral-300 transition-colors duration-200">
           <div className="flex items-center gap-4">
-            <div className="p-3 bg-neutral-50/80 border border-neutral-100 rounded-xl">
+            <div className="p-3 bg-neutral-50/80 border border-neutral-200/80 rounded-xl">
               <Clock className="w-5 h-5 text-neutral-600" />
             </div>
             <div>
               <p className="text-[13px] font-semibold text-neutral-900 tracking-tight">Container Uptime</p>
-              <p className="text-[11px] text-neutral-500 mt-0.5">Time since preview successfully booted</p>
+              <p className="text-xs text-neutral-500 mt-0.5">Time since preview successfully booted</p>
             </div>
           </div>
-          <div className="mt-6 text-3xl font-mono font-semibold tracking-tighter text-neutral-900">
-            {formatUptime(currentStats?.uptime)}
+          <div className="mt-6 text-3xl font-mono font-semibold tracking-tighter text-neutral-900 tabular-nums">
+            <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+              {formatUptime(currentStats?.uptime)}
+            </SafeTextMorph>
           </div>
         </div>
         

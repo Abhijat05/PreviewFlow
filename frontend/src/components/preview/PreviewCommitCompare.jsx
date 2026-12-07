@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ExternalLink,
@@ -9,6 +10,7 @@ import {
   RefreshCw
 } from "lucide-react";
 import api from "../../api.js";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 function formatFileStatusBadge(status) {
   switch (status) {
@@ -30,6 +32,7 @@ function formatBuildOptionLabel(build) {
 }
 
 export default function PreviewCommitCompare({ previewId, builds = [] }) {
+  const shouldReduceMotion = useReducedMotion();
   const [baseBuildId, setBaseBuildId] = useState("");
   const [headBuildId, setHeadBuildId] = useState("");
   const [data, setData] = useState(null);
@@ -85,13 +88,17 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
   return (
     <section
       aria-label="Deployment comparison between commits"
-      className="bg-white border border-neutral-200 rounded-xl shadow-sm p-6 space-y-5"
+      className="bg-white border border-neutral-200 rounded-xl shadow-xs overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <GitCompare className="w-4 h-4 text-neutral-700" />
+          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700">
+            <GitCompare className="w-4 h-4" />
+          </div>
           <div>
-            <h2 className="text-sm font-semibold text-neutral-950">Commit & Deployment Compare</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-neutral-950">
+              Commit & Deployment Compare
+            </h2>
             <p className="text-xs text-neutral-500">
               Compare build duration, status changes, and modified files between commits.
             </p>
@@ -103,7 +110,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
             href={comparison.htmlUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5"
+            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-[transform,color,background-color,border-color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
           >
             <span>GitHub Diff</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -111,8 +118,9 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
         )}
       </div>
 
+      <div className="p-5 space-y-5">
       {selectableBuilds.length === 0 && !loading ? (
-        <p className="text-xs text-neutral-500 border border-dashed border-neutral-200 rounded-lg p-6 text-center">
+        <p className="text-xs text-neutral-500 border border-dashed border-neutral-200 rounded-lg p-6 text-center bg-neutral-50/40">
           No build runs recorded yet to compare.
         </p>
       ) : (
@@ -121,7 +129,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
             <div>
               <label
                 htmlFor="compare-base-build"
-                className="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1"
+                className="block text-xs font-medium text-neutral-600 mb-1.5"
               >
                 Base deployment
               </label>
@@ -129,7 +137,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                 id="compare-base-build"
                 value={baseBuildId || data?.baseBuild?.id || ""}
                 onChange={(e) => setBaseBuildId(e.target.value)}
-                className="w-full text-xs bg-white border border-neutral-200 rounded-lg px-3 py-2 text-neutral-900 focus:outline-none focus:border-neutral-400"
+                className="w-full text-xs bg-white border border-neutral-200 rounded-lg px-3 py-2 text-neutral-900 transition-colors duration-150 focus:outline-none focus:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-900/15"
               >
                 {selectableBuilds.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -142,7 +150,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
             <div>
               <label
                 htmlFor="compare-head-build"
-                className="block text-[11px] font-mono uppercase tracking-wider text-neutral-500 mb-1"
+                className="block text-xs font-medium text-neutral-600 mb-1.5"
               >
                 Target deployment
               </label>
@@ -150,7 +158,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                 id="compare-head-build"
                 value={headBuildId || data?.headBuild?.id || ""}
                 onChange={(e) => setHeadBuildId(e.target.value)}
-                className="w-full text-xs bg-white border border-neutral-200 rounded-lg px-3 py-2 text-neutral-900 focus:outline-none focus:border-neutral-400"
+                className="w-full text-xs bg-white border border-neutral-200 rounded-lg px-3 py-2 text-neutral-900 transition-colors duration-150 focus:outline-none focus:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-900/15"
               >
                 {selectableBuilds.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -172,7 +180,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
               <button
                 type="button"
                 onClick={() => loadComparison(baseBuildId, headBuildId)}
-                className="px-2.5 py-1 bg-white border border-red-200 rounded text-red-700 inline-flex items-center gap-1"
+                className="px-2.5 py-1 bg-white border border-red-200 hover:border-red-300 rounded text-red-700 inline-flex items-center gap-1 transition-[transform,border-color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/20"
               >
                 <RefreshCw className="w-3 h-3" /> Retry
               </button>
@@ -180,14 +188,18 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
           ) : comparison && (
             <div className="space-y-4">
               {/* Side-by-side summary */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                <div className="p-3.5 border border-neutral-200 rounded-lg bg-neutral-50/50 space-y-1">
-                  <span className="text-[10px] font-mono uppercase text-neutral-500">Base Build</span>
-                  <p className="font-mono font-semibold text-neutral-900 inline-flex items-center gap-1">
-                    <GitCommit className="w-3.5 h-3.5 text-neutral-400" />
-                    {String(data?.baseBuild?.commitSha || "").slice(0, 7)}
+              <div className="grid grid-cols-1 md:grid-cols-3 border border-neutral-200 rounded-lg bg-neutral-50/50 divide-y md:divide-y-0 md:divide-x divide-neutral-200/80 text-xs overflow-hidden">
+                <div className="p-3.5 space-y-1">
+                  <span className="text-[11px] font-medium text-neutral-500 block">
+                    Base Build
+                  </span>
+                  <p className="font-mono font-semibold text-neutral-900 inline-flex items-center gap-1 tabular-nums">
+                    <GitCommit className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                    <SafeTextMorph disabled={Boolean(shouldReduceMotion)}>
+                      {String(data?.baseBuild?.commitSha || "").slice(0, 7)}
+                    </SafeTextMorph>
                   </p>
-                  <p className="text-neutral-600 truncate">
+                  <p className="text-neutral-600 truncate tabular-nums">
                     #{data?.baseBuild?.buildNumber} · {data?.baseBuild?.status} ·{" "}
                     {data?.baseBuild?.durationSec !== null && data?.baseBuild?.durationSec !== undefined
                       ? `${data.baseBuild.durationSec}s`
@@ -195,13 +207,17 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                   </p>
                 </div>
 
-                <div className="p-3.5 border border-neutral-200 rounded-lg bg-neutral-50/50 space-y-1">
-                  <span className="text-[10px] font-mono uppercase text-neutral-500">Target Build</span>
-                  <p className="font-mono font-semibold text-neutral-900 inline-flex items-center gap-1">
-                    <GitCommit className="w-3.5 h-3.5 text-neutral-400" />
-                    {String(data?.headBuild?.commitSha || "").slice(0, 7)}
+                <div className="p-3.5 space-y-1">
+                  <span className="text-[11px] font-medium text-neutral-500 block">
+                    Target Build
+                  </span>
+                  <p className="font-mono font-semibold text-neutral-900 inline-flex items-center gap-1 tabular-nums">
+                    <GitCommit className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                    <SafeTextMorph disabled={Boolean(shouldReduceMotion)}>
+                      {String(data?.headBuild?.commitSha || "").slice(0, 7)}
+                    </SafeTextMorph>
                   </p>
-                  <p className="text-neutral-600 truncate">
+                  <p className="text-neutral-600 truncate tabular-nums">
                     #{data?.headBuild?.buildNumber} · {data?.headBuild?.status} ·{" "}
                     {data?.headBuild?.durationSec !== null && data?.headBuild?.durationSec !== undefined
                       ? `${data.headBuild.durationSec}s`
@@ -209,15 +225,27 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                   </p>
                 </div>
 
-                <div className="p-3.5 border border-neutral-200 rounded-lg bg-neutral-50/50 space-y-1">
-                  <span className="text-[10px] font-mono uppercase text-neutral-500">Deltas</span>
-                  <p className="font-mono font-semibold text-neutral-900">
+                <div className="p-3.5 space-y-1">
+                  <span className="text-[11px] font-medium text-neutral-500 block">
+                    Deltas
+                  </span>
+                  <p
+                    className={`font-mono font-semibold tabular-nums ${
+                      comparison.durationDeltaSec > 0
+                        ? "text-amber-700"
+                        : comparison.durationDeltaSec < 0
+                        ? "text-emerald-700"
+                        : "text-neutral-900"
+                    }`}
+                  >
                     Duration:{" "}
-                    {comparison.durationDeltaSec === null || comparison.durationDeltaSec === undefined
-                      ? "—"
-                      : `${comparison.durationDeltaSec > 0 ? "+" : ""}${comparison.durationDeltaSec}s`}
+                    <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                      {comparison.durationDeltaSec === null || comparison.durationDeltaSec === undefined
+                        ? "—"
+                        : `${comparison.durationDeltaSec > 0 ? "+" : ""}${comparison.durationDeltaSec}s`}
+                    </SafeTextMorph>
                   </p>
-                  <p className="text-neutral-600 font-mono">
+                  <p className="text-neutral-600 font-mono tabular-nums">
                     Log lines: {comparison.logLineDelta > 0 ? `+${comparison.logLineDelta}` : comparison.logLineDelta}
                     {comparison.githubCompared ? ` · ${comparison.totalCommits} commits` : ""}
                   </p>
@@ -233,20 +261,20 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
 
               {Array.isArray(comparison.files) && comparison.files.length > 0 && (
                 <div className="border border-neutral-200 rounded-lg overflow-hidden">
-                  <div className="px-3.5 py-2 bg-neutral-50 border-b border-neutral-200 text-xs font-medium text-neutral-700">
+                  <div className="px-3.5 py-2 bg-neutral-50 border-b border-neutral-200 text-xs font-medium text-neutral-700 tabular-nums">
                     Changed Files ({comparison.files.length})
                   </div>
-                  <ul className="divide-y divide-neutral-100 max-h-60 overflow-y-auto">
+                  <ul className="divide-y divide-neutral-100 max-h-60 overflow-y-auto overscroll-contain">
                     {comparison.files.map((file) => (
                       <li
                         key={file.filename}
-                        className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs"
+                        className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs bg-white hover:bg-neutral-50/70 transition-colors duration-150"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <FileCode2 className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                           <span className="font-mono text-neutral-800 truncate">{file.filename}</span>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0 font-mono">
+                        <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
                           <span
                             className={`px-1.5 py-0.5 rounded border text-[10px] uppercase ${formatFileStatusBadge(file.status)}`}
                           >
@@ -264,6 +292,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
           )}
         </>
       )}
+      </div>
     </section>
   );
 }

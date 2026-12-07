@@ -1,5 +1,7 @@
 import React from "react";
+import { useReducedMotion } from "framer-motion";
 import { Activity, AlertTriangle, CheckCircle2, HeartPulse, OctagonX } from "lucide-react";
+import { SafeTextMorph } from "../ui/text-morph.jsx";
 
 const HEALTH_META = {
   HEALTHY: {
@@ -35,6 +37,7 @@ export default function PreviewHealthBadge({
   showUnknown = false,
   compact = false
 }) {
+  const shouldReduceMotion = useReducedMotion();
   const normalized = String(healthStatus || "UNKNOWN").toUpperCase();
   if (!showUnknown && normalized === "UNKNOWN") {
     return null;
@@ -45,7 +48,7 @@ export default function PreviewHealthBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border font-medium ${
+      className={`inline-flex items-center gap-1 rounded-full border font-medium transition-[color,background-color,border-color] duration-200 ${
         compact ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-0.5 text-[11px]"
       } ${meta.cls}`}
       title={
@@ -54,10 +57,16 @@ export default function PreviewHealthBadge({
           : `Runtime health: ${meta.label}`
       }
     >
-      <Icon className={compact ? "w-2.5 h-2.5" : "w-3 h-3"} />
-      <span>{meta.label}</span>
+      <Icon className={compact ? "w-2.5 h-2.5 shrink-0" : "w-3 h-3 shrink-0"} />
+      <SafeTextMorph disabled={Boolean(shouldReduceMotion)}>{meta.label}</SafeTextMorph>
       {!compact && typeof latencyMs === "number" && (
-        <span className="font-mono opacity-80">{latencyMs}ms</span>
+        <SafeTextMorph
+          numbers
+          disabled={Boolean(shouldReduceMotion)}
+          className="font-mono opacity-80 tabular-nums"
+        >
+          {`${latencyMs}ms`}
+        </SafeTextMorph>
       )}
     </span>
   );

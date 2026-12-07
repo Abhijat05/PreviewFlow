@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Activity,
   AlertCircle,
@@ -339,6 +339,8 @@ export default function PreviewBuildProgress({
     };
   }, [measureGeometry, expandedMap, approvalOpen, activeStageKey, recentLogLines.length]);
 
+  const shouldReduceMotion = useReducedMotion();
+
   const totalDuration =
     latestBuild?.durationSec !== null && latestBuild?.durationSec !== undefined
       ? `${latestBuild.durationSec}s`
@@ -433,9 +435,9 @@ export default function PreviewBuildProgress({
                   strokeWidth="1.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  initial={{ pathLength: 0, opacity: 0.4 }}
+                  initial={shouldReduceMotion ? false : { pathLength: 0, opacity: 0.4 }}
                   animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{ duration: 0.32, ease: EASE_OUT_EXPO }}
+                  transition={{ duration: shouldReduceMotion ? 0 : 0.28, ease: EASE_OUT_EXPO }}
                 />
               )}
             </svg>
@@ -472,7 +474,7 @@ export default function PreviewBuildProgress({
                     type="button"
                     onClick={() => toggleExpand(step.key)}
                     aria-expanded={isExpanded}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus:outline-none cursor-pointer"
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 rounded-md cursor-pointer transition-transform duration-150 active:scale-[0.995]"
                   >
                     {/* Timeline Node */}
                     <span
@@ -483,9 +485,9 @@ export default function PreviewBuildProgress({
                     >
                       {isComplete ? (
                         <motion.span
-                          initial={{ scale: 0.75, opacity: 0.6 }}
+                          initial={shouldReduceMotion ? false : { scale: 0.78, opacity: 0.65 }}
                           animate={{ scale: 1, opacity: 1 }}
-                          transition={{ type: "spring", stiffness: 520, damping: 28 }}
+                          transition={{ type: "spring", duration: 0.28, bounce: 0 }}
                           className="w-[18px] h-[18px] rounded-full bg-blue-500 text-white flex items-center justify-center"
                         >
                           <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -597,9 +599,16 @@ export default function PreviewBuildProgress({
                   {isGate && approvalOpen && (
                     <motion.div
                       initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                      animate={{
+                        opacity: 1,
+                        height: "auto",
+                        transition: { duration: shouldReduceMotion ? 0 : 0.22, ease: EASE_OUT_EXPO }
+                      }}
+                      exit={{
+                        opacity: 0,
+                        height: 0,
+                        transition: { duration: shouldReduceMotion ? 0 : 0.15, ease: EASE_OUT_EXPO }
+                      }}
                       className="overflow-hidden pl-9 pr-2"
                     >
                       <div className="my-1.5 p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-3">
@@ -638,9 +647,16 @@ export default function PreviewBuildProgress({
                   {isExpanded && subSteps.length > 0 && !isGate && (
                     <motion.div
                       initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
+                      animate={{
+                        opacity: 1,
+                        height: "auto",
+                        transition: { duration: shouldReduceMotion ? 0 : 0.24, ease: EASE_OUT_EXPO }
+                      }}
+                      exit={{
+                        opacity: 0,
+                        height: 0,
+                        transition: { duration: shouldReduceMotion ? 0 : 0.16, ease: EASE_OUT_EXPO }
+                      }}
                       className="overflow-hidden"
                     >
                       <ul className="pl-[26px] pr-2 py-0.5 space-y-0.5">

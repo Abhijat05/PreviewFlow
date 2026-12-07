@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { MotionConfig, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
@@ -24,6 +25,7 @@ import PreviewCommitCompare from "../components/preview/PreviewCommitCompare.jsx
 import PreviewAnnotationsCard from "../components/preview/PreviewAnnotationsCard.jsx";
 import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
 import MonitoringPanel from "../components/MonitoringPanel.jsx";
+import { SafeTextMorph } from "../components/ui/text-morph.jsx";
 import Logs from "./Logs.jsx";
 
 function getStatusPill(status) {
@@ -325,140 +327,151 @@ export default function PreviewDetails() {
   const projectLabel = project?.name || project?.repoName || "Project";
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-hidden">
-      {toast && (
-        <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
-      )}
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-clip scroll-pt-28">
+        {toast && (
+          <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
+        )}
 
-      {/* Header & URL Action Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
-        <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2 text-sm min-w-0">
-              <button
-                type="button"
-                onClick={() => navigate("/dashboard")}
-                className="text-neutral-500 hover:text-neutral-950 font-medium transition-colors"
-              >
-                Dashboard
-              </button>
-              <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
-              {project?.id && (
-                <>
-                  <Link
-                    to={`/projects/${project.id}`}
-                    className="text-neutral-600 hover:text-neutral-950 font-medium truncate max-w-[200px]"
-                  >
-                    {projectLabel}
-                  </Link>
-                  <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
-                </>
-              )}
-              <h1 className="text-base font-semibold text-neutral-950 inline-flex items-center gap-1.5">
-                <GitPullRequest className="w-4 h-4 text-neutral-500" />
-                PR #{preview?.prNumber}
-              </h1>
-              <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold uppercase tracking-wider ${pill.cls}`}
-              >
-                {pill.label}
-              </span>
-              {isLive && (
-                <PreviewHealthBadge
-                  healthStatus={preview?.healthStatus}
-                  latencyMs={preview?.healthLatencyMs}
-                />
-              )}
-              {project?.framework && <FrameworkBadge framework={project.framework} />}
-              {preview?.environmentName && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-mono font-medium">
-                  Env: {preview.environmentName}
+        {/* Header & URL Action Bar */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
+          <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm min-w-0">
+                <button
+                  type="button"
+                  onClick={() => navigate("/dashboard")}
+                  className="text-neutral-500 hover:text-neutral-950 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20 rounded"
+                >
+                  Dashboard
+                </button>
+                <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
+                {project?.id && (
+                  <>
+                    <Link
+                      to={`/projects/${project.id}`}
+                      className="text-neutral-600 hover:text-neutral-950 font-medium truncate max-w-[200px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20 rounded"
+                    >
+                      {projectLabel}
+                    </Link>
+                    <ChevronRight className="w-4 h-4 text-neutral-300 shrink-0" />
+                  </>
+                )}
+                <h1 className="text-base font-semibold text-neutral-950 inline-flex items-center gap-1.5 tabular-nums">
+                  <GitPullRequest className="w-4 h-4 text-neutral-500 shrink-0" />
+                  PR #{preview?.prNumber}
+                </h1>
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold uppercase tracking-wider ${pill.cls}`}
+                >
+                  <SafeTextMorph>{pill.label}</SafeTextMorph>
                 </span>
-              )}
-              {domains.map((dom) => (
-                <a
-                  key={dom.id}
-                  href={`https://${dom.domain}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-mono hover:bg-emerald-100 transition-colors"
-                >
-                  {dom.domain}
-                </a>
-              ))}
-              {aliases.map((alias) => (
-                <a
-                  key={alias.id}
-                  href={alias.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[11px] font-mono hover:bg-neutral-200 transition-colors"
-                >
-                  Alias: {alias.slug}
-                </a>
-              ))}
-            </div>
+                {isLive && (
+                  <PreviewHealthBadge
+                    healthStatus={preview?.healthStatus}
+                    latencyMs={preview?.healthLatencyMs}
+                  />
+                )}
+                {project?.framework && <FrameworkBadge framework={project.framework} />}
+                {preview?.environmentName && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-mono font-medium">
+                    Env: {preview.environmentName}
+                  </span>
+                )}
+                {domains.map((dom) => (
+                  <a
+                    key={dom.id}
+                    href={`https://${dom.domain}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-mono hover:bg-emerald-100 transition-colors duration-150"
+                  >
+                    {dom.domain}
+                  </a>
+                ))}
+                {aliases.map((alias) => (
+                  <a
+                    key={alias.id}
+                    href={alias.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[11px] font-mono hover:bg-neutral-200 transition-colors duration-150"
+                  >
+                    Alias: {alias.slug}
+                  </a>
+                ))}
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <NotificationCenter showToast={showToast} fetchOnOpenOnly />
+              <div className="flex flex-wrap items-center gap-2">
+                <NotificationCenter showToast={showToast} fetchOnOpenOnly />
 
-              {isBuilding && (
+                {isBuilding && (
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={handleCancelBuild}
+                    className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-40 rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] disabled:active:scale-100"
+                  >
+                    {cancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
+                    Cancel Build
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  disabled={cancelling}
-                  onClick={handleCancelBuild}
-                  className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-md inline-flex items-center gap-1.5"
+                  disabled={redeploying || isBuilding || project?.isArchived}
+                  onClick={handleRedeploy}
+                  className="px-3.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 active:scale-[0.97] disabled:active:scale-100"
                 >
-                  {cancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
-                  Cancel Build
+                  <RefreshCw className={`w-3.5 h-3.5 ${redeploying ? "animate-spin" : ""}`} />
+                  Redeploy
                 </button>
-              )}
-
-              <button
-                type="button"
-                disabled={redeploying || isBuilding || project?.isArchived}
-                onClick={handleRedeploy}
-                className="px-3.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${redeploying ? "animate-spin" : ""}`} />
-                Redeploy
-              </button>
-            </div>
-          </div>
-
-          {/* Copy / Open URL Strip */}
-          {isLive && preview?.url && (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-lg">
-              <span className="text-xs font-mono text-neutral-800 truncate">{preview.url}</span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyUrl}
-                  className="px-2.5 py-1 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
-                >
-                  {copiedUrl ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-neutral-500" />
-                  )}
-                  {copiedUrl ? "Copied" : "Copy URL"}
-                </button>
-                <a
-                  href={preview.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1 text-xs font-medium bg-neutral-900 hover:bg-black text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
-                >
-                  Open Preview
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
               </div>
             </div>
-          )}
-        </div>
-      </header>
 
-      <main className="max-w-6xl mx-auto px-6 md:px-10 py-8 space-y-6">
+            {/* Copy / Open URL Strip */}
+            {isLive && preview?.url && (
+              <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-lg">
+                <span className="flex items-center gap-2 min-w-0 flex-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                  <span title={preview.url} className="text-xs font-mono text-neutral-800 truncate">
+                    {preview.url}
+                  </span>
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyUrl}
+                    className="px-2.5 py-1 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97]"
+                  >
+                    {copiedUrl ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-neutral-500" />
+                    )}
+                    <SafeTextMorph>{copiedUrl ? "Copied" : "Copy URL"}</SafeTextMorph>
+                  </button>
+                  <a
+                    href={preview.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1 text-xs font-medium bg-neutral-900 hover:bg-black text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 active:scale-[0.97]"
+                  >
+                    Open Preview
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        </header>
+
+        <motion.main
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="max-w-6xl mx-auto px-6 md:px-10 py-8 space-y-6"
+        >
         <PreviewBuildProgress
           preview={preview}
           project={project}
@@ -501,10 +514,11 @@ export default function PreviewDetails() {
           showToast={showToast}
         />
 
-        <section aria-label="Live telemetry">
-          <MonitoringPanel previewId={preview.id} status={preview.status} />
-        </section>
-      </main>
-    </div>
+          <section aria-label="Live telemetry">
+            <MonitoringPanel previewId={preview.id} status={preview.status} />
+          </section>
+        </motion.main>
+      </div>
+    </MotionConfig>
   );
 }
