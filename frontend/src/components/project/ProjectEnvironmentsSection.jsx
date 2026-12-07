@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { GitBranch, Layers, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import api from "../../api.js";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
@@ -11,6 +11,7 @@ export default function ProjectEnvironmentsSection({
 }) {
   const [environments, setEnvironments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const shouldReduceMotion = useReducedMotion();
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -259,7 +260,7 @@ export default function ProjectEnvironmentsSection({
             <button
               type="submit"
               disabled={submitting || !name.trim() || !branchPattern.trim()}
-              className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
             >
               {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               Save Environment
@@ -293,25 +294,33 @@ export default function ProjectEnvironmentsSection({
           {environments.map((env, idx) => (
             <motion.div
               key={env.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, delay: Math.min(idx * 0.03, 0.15) }}
+              initial={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, transform: "translateY(4px)" }
+              }
+              animate={{ opacity: 1, transform: "translateY(0px)" }}
+              transition={{
+                duration: shouldReduceMotion ? 0.1 : 0.18,
+                delay: shouldReduceMotion ? 0 : Math.min(idx * 0.03, 0.15),
+                ease: [0.23, 1, 0.32, 1]
+              }}
               className="px-5 py-4 flex items-start justify-between gap-4 hover:bg-neutral-50/50 transition-colors"
             >
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-mono font-semibold text-neutral-950">{env.name}</span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[11px] font-mono">
-                    <GitBranch className="w-2.5 h-2.5" />
+              <div className="space-y-1.5 min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-sm font-mono font-semibold text-neutral-950 max-w-full [overflow-wrap:anywhere]">{env.name}</span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[11px] font-mono max-w-full [overflow-wrap:anywhere]">
+                    <GitBranch className="w-2.5 h-2.5 shrink-0" />
                     {env.branchPattern}
                   </span>
                   {env.defaultTtlHours && (
-                    <span className="px-2 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-mono">
-                      TTL {env.defaultTtlHours}h
+                    <span className="px-2 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-mono shrink-0 whitespace-nowrap tabular-nums">
+                      TTL {new Intl.NumberFormat("en-US").format(env.defaultTtlHours)}h
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-neutral-600">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-neutral-600 min-w-0 [overflow-wrap:anywhere]">
                   {env.installCommand && <span>install: {env.installCommand}</span>}
                   {env.buildCommand && <span>build: {env.buildCommand}</span>}
                   {env.outputDirectory && <span>out: {env.outputDirectory}</span>}

@@ -33,6 +33,7 @@ import Toast from "../components/Toast.jsx";
 import NotificationCenter from "../components/notifications/NotificationCenter.jsx";
 import FrameworkBadge from "../components/dashboard/FrameworkBadge.jsx";
 import { SafeTextMorph } from "../components/ui/text-morph.jsx";
+import { formatCount, formatDecimal, pluralize } from "../lib/formatters.js";
 
 const RANGE_OPTIONS = [
   { value: 7, label: "7d" },
@@ -73,23 +74,33 @@ function AnalyticsTooltip({ active, payload, label, unitSuffix = "" }) {
 }
 
 function QuotaMeter({ label, used, limit }) {
+  const safeUsed = Number.isFinite(Number(used)) ? Math.max(0, Number(used)) : 0;
   const isUnlimited = limit === null || limit === undefined;
-  const pct = isUnlimited ? 24 : limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
-  const isNearLimit = !isUnlimited && pct >= 90;
+  const safeLimit = isUnlimited ? null : Number(limit);
+  const pct = isUnlimited
+    ? 24
+    : safeLimit > 0
+      ? Math.min(100, Math.round((safeUsed / safeLimit) * 100))
+      : safeUsed > 0
+        ? 100
+        : 0;
+  const isNearLimit = !isUnlimited && safeLimit > 0 && pct >= 90;
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-medium text-neutral-700">{label}</span>
-        <span className="font-mono text-neutral-900 tabular-nums text-[11px]">
-          <SafeTextMorph numbers>{`${used} / ${isUnlimited ? "Unlimited" : limit}`}</SafeTextMorph>
+    <div className="space-y-1.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+        <span className="font-medium text-neutral-700 truncate">{label}</span>
+        <span className="font-mono text-neutral-900 tabular-nums text-[11px] shrink-0">
+          <SafeTextMorph numbers>
+            {`${formatCount(safeUsed, "0")} / ${isUnlimited ? "Unlimited" : formatCount(safeLimit, "0")}`}
+          </SafeTextMorph>
         </span>
       </div>
       <div className="h-1.5 w-full bg-neutral-100 rounded-full overflow-hidden">
         <div
-          className={`h-full rounded-full transition-all duration-500 ${
+          className={`h-full w-full origin-left rounded-full transition-transform duration-200 [transition-timing-function:var(--ease-out)] ${
             isNearLimit ? "bg-amber-500" : isUnlimited ? "bg-neutral-400" : "bg-neutral-900"
           }`}
-          style={{ width: `${Math.max(pct, used > 0 ? 6 : 0)}%` }}
+          style={{ transform: `scaleX(${Math.max(pct, safeUsed > 0 ? 6 : 0) / 100})` }}
         />
       </div>
     </div>
@@ -138,7 +149,7 @@ export default function Analytics() {
     : [];
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-hidden">
+    <div className="min-h-svh bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-clip">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
@@ -147,7 +158,7 @@ export default function Analytics() {
             <button
               type="button"
               onClick={() => navigate("/dashboard")}
-              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-colors shrink-0"
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to Dashboard
@@ -158,23 +169,26 @@ export default function Analytics() {
                 <BarChart3 className="w-4 h-4 text-neutral-500 shrink-0" />
                 Deployment Analytics &amp; Usage
               </h1>
-              <p className="text-xs text-neutral-500 truncate">
+              <p
+                title="Build performance trends, success rates, plan quotas, and container resource consumption."
+                className="text-xs text-neutral-500 truncate"
+              >
                 Build performance trends, success rates, plan quotas, and container resource consumption.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0 max-w-full">
             <select
               aria-label="Filter analytics by project"
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
-              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 rounded-lg text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 transition-colors"
+              className="w-full sm:w-[220px] truncate px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 rounded-lg text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 transition-colors"
             >
               <option value="">All Projects</option>
               {byProject.map((p) => (
                 <option key={p.projectId} value={p.projectId}>
-                  {p.name} ({p.repoSlug})
+                  {(p.name || p.repoSlug || "Untitled")} ({p.repoSlug})
                 </option>
               ))}
             </select>
@@ -197,7 +211,7 @@ export default function Analytics() {
                     {isSelected && (
                       <motion.span
                         layoutId="analytics-range-pill"
-                        transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                        transition={{ type: "spring", duration: 0.22, bounce: 0 }}
                         className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
                       />
                     )}
@@ -216,7 +230,7 @@ export default function Analytics() {
               type="button"
               onClick={loadAnalytics}
               disabled={loading}
-              className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-lg text-neutral-700 disabled:opacity-50 transition-colors"
+              className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-lg text-neutral-700 disabled:opacity-50 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
               title="Refresh analytics"
               aria-label="Refresh analytics"
             >
@@ -237,7 +251,7 @@ export default function Analytics() {
             <button
               type="button"
               onClick={loadAnalytics}
-              className="px-4 py-2 text-xs font-medium bg-neutral-900 text-white rounded-lg"
+              className="px-4 py-2 text-xs font-medium bg-neutral-900 hover:bg-black text-white rounded-lg transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
             >
               Retry
             </button>
@@ -255,17 +269,22 @@ export default function Analytics() {
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {[1, 2].map((i) => (
-                <div key={i} className="h-80 bg-white border border-neutral-200 rounded-xl animate-pulse" />
+                <div key={i} className="bg-white border border-neutral-200 rounded-xl p-5 shadow-xs space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="h-4 w-36 bg-neutral-200 rounded animate-pulse" />
+                    <div className="h-3 w-56 bg-neutral-100 rounded animate-pulse" />
+                  </div>
+                  <div className="h-64 bg-neutral-100/80 rounded-lg animate-pulse" />
+                </div>
               ))}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="h-64 bg-white border border-neutral-200 rounded-xl animate-pulse" />
+              <div className="lg:col-span-2 h-64 bg-white border border-neutral-200 rounded-xl animate-pulse" />
             </div>
           </div>
         ) : (
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-6"
-          >
+          <div className="space-y-6">
             {/* Unified KPI Telemetry Strip */}
             <section
               aria-label="Analytics summary metrics"
@@ -277,47 +296,47 @@ export default function Analytics() {
                   Total Builds ({days}d)
                 </span>
                 <p className="text-2xl font-semibold tracking-tight text-neutral-950 tabular-nums">
-                  <SafeTextMorph numbers>{String(summary.totalBuilds ?? 0)}</SafeTextMorph>
+                  <SafeTextMorph numbers>{formatCount(summary.totalBuilds ?? 0, "0")}</SafeTextMorph>
                 </p>
                 <p className="text-xs text-neutral-500 tabular-nums">
-                  {summary.completedBuilds ?? 0} completed · {summary.failedBuilds ?? 0} failed
+                  {formatCount(summary.completedBuilds ?? 0, "0")} completed · {formatCount(summary.failedBuilds ?? 0, "0")} failed
                 </p>
               </div>
 
               <div className="p-5 hover:bg-neutral-50/50 transition-colors space-y-1.5">
                 <span className="text-xs font-medium text-neutral-500 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   Success Rate
                 </span>
                 <p className="text-2xl font-semibold tracking-tight text-neutral-950 tabular-nums">
                   <SafeTextMorph numbers>
-                    {summary.successRate !== null && summary.successRate !== undefined
-                      ? `${summary.successRate}%`
+                    {summary.successRate != null && Number.isFinite(Number(summary.successRate))
+                      ? `${formatDecimal(summary.successRate, 1)}%`
                       : "—"}
                   </SafeTextMorph>
                 </p>
                 <p className="text-xs text-neutral-500 tabular-nums">
-                  {summary.cancelledBuilds ?? 0} cancelled or superseded
+                  {formatCount(summary.cancelledBuilds ?? 0, "0")} cancelled or superseded
                 </p>
               </div>
 
               <div className="p-5 hover:bg-neutral-50/50 transition-colors space-y-1.5">
                 <span className="text-xs font-medium text-neutral-500 flex items-center gap-1.5">
-                  <Timer className="w-3.5 h-3.5 text-blue-600" />
+                  <Timer className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                   Avg Build Duration
                 </span>
                 <p className="text-2xl font-semibold tracking-tight text-neutral-950 tabular-nums">
                   <SafeTextMorph numbers>
-                    {summary.avgDurationSec !== null && summary.avgDurationSec !== undefined
-                      ? `${summary.avgDurationSec}s`
+                    {summary.avgDurationSec != null && Number.isFinite(Number(summary.avgDurationSec))
+                      ? `${formatDecimal(summary.avgDurationSec, 1)}s`
                       : "—"}
                   </SafeTextMorph>
                 </p>
                 <p className="text-xs text-neutral-500 tabular-nums">
                   P95:{" "}
                   <span className="font-mono text-neutral-700">
-                    {summary.p95DurationSec !== null && summary.p95DurationSec !== undefined
-                      ? `${summary.p95DurationSec}s`
+                    {summary.p95DurationSec != null && Number.isFinite(Number(summary.p95DurationSec))
+                      ? `${formatDecimal(summary.p95DurationSec, 1)}s`
                       : "—"}
                   </span>
                 </p>
@@ -325,14 +344,15 @@ export default function Analytics() {
 
               <div className="p-5 hover:bg-neutral-50/50 transition-colors space-y-1.5">
                 <span className="text-xs font-medium text-neutral-500 flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5 text-indigo-600" />
+                  <Globe className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                   Routing &amp; Domains
                 </span>
                 <p className="text-2xl font-semibold tracking-tight text-neutral-950 tabular-nums">
-                  <SafeTextMorph numbers>{`${summary.livePreviews ?? 0} live`}</SafeTextMorph>
+                  <SafeTextMorph numbers>{`${formatCount(summary.livePreviews ?? 0, "0")} live`}</SafeTextMorph>
                 </p>
                 <p className="text-xs text-neutral-500 tabular-nums">
-                  {summary.verifiedDomains ?? 0} domains · {summary.totalAliases ?? 0} aliases
+                  {formatCount(summary.verifiedDomains ?? 0, "0")} {pluralize(summary.verifiedDomains ?? 0, "domain")} ·{" "}
+                  {formatCount(summary.totalAliases ?? 0, "0")} {pluralize(summary.totalAliases ?? 0, "alias", "aliases")}
                 </p>
               </div>
             </section>
@@ -551,69 +571,81 @@ export default function Analytics() {
                       <Cpu className="w-3.5 h-3.5 text-neutral-500" /> CPU Usage
                     </span>
                     <p className="text-lg font-semibold tracking-tight text-neutral-950 tabular-nums">
-                      <SafeTextMorph numbers>{`${usage.cpuAvgPercent ?? 0}% avg`}</SafeTextMorph>
+                      <SafeTextMorph numbers>{`${formatDecimal(usage.cpuAvgPercent ?? 0, 1)}% avg`}</SafeTextMorph>
                     </p>
                     <p className="text-[11px] font-mono text-neutral-500 tabular-nums">
-                      Peak {usage.cpuPeakPercent ?? 0}%
+                      Peak {formatDecimal(usage.cpuPeakPercent ?? 0, 1)}%
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-xl border border-neutral-200/90 bg-neutral-50/70 space-y-1">
                     <span className="text-xs font-medium text-neutral-600 flex items-center gap-1.5">
-                      <MemoryStick className="w-3.5 h-3.5 text-blue-600" /> Memory Footprint
+                      <MemoryStick className="w-3.5 h-3.5 text-blue-600 shrink-0" /> Memory Footprint
                     </span>
                     <p className="text-lg font-semibold tracking-tight text-neutral-950 tabular-nums">
-                      <SafeTextMorph numbers>{`${usage.memoryTotalMb ?? 0} MB`}</SafeTextMorph>
+                      <SafeTextMorph numbers>{`${formatCount(usage.memoryTotalMb ?? 0, "0")} MB`}</SafeTextMorph>
                     </p>
                     <p className="text-[11px] font-mono text-neutral-500 tabular-nums">
-                      Peak container {usage.memoryPeakMb ?? 0} MB
+                      Peak container {formatCount(usage.memoryPeakMb ?? 0, "0")} MB
                     </p>
                   </div>
 
                   <div className="p-3.5 rounded-xl border border-neutral-200/90 bg-neutral-50/70 space-y-1">
                     <span className="text-xs font-medium text-neutral-600 flex items-center gap-1.5">
-                      <ArrowDownUp className="w-3.5 h-3.5 text-emerald-600" /> Network I/O
+                      <ArrowDownUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Network I/O
                     </span>
                     <p className="text-lg font-semibold tracking-tight text-neutral-950 tabular-nums">
-                      <SafeTextMorph numbers>{`${usage.networkRxMb ?? 0} MB in`}</SafeTextMorph>
+                      <SafeTextMorph numbers>{`${formatDecimal(usage.networkRxMb ?? 0, 1)} MB in`}</SafeTextMorph>
                     </p>
                     <p className="text-[11px] font-mono text-neutral-500 tabular-nums">
-                      {usage.networkTxMb ?? 0} MB out
+                      {formatDecimal(usage.networkTxMb ?? 0, 1)} MB out
                     </p>
                   </div>
                 </div>
 
                 {previewConsumption.length > 0 ? (
                   <div className="overflow-x-auto border border-neutral-200 rounded-lg">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full table-fixed text-left text-xs">
                       <thead className="bg-neutral-50 border-b border-neutral-200 text-neutral-500 font-medium text-[11px]">
                         <tr>
-                          <th className="px-3.5 py-2.5">Preview</th>
-                          <th className="px-3.5 py-2.5">Environment</th>
-                          <th className="px-3.5 py-2.5">Avg CPU</th>
-                          <th className="px-3.5 py-2.5">RAM</th>
-                          <th className="px-3.5 py-2.5 text-right">Inspect</th>
+                          <th className="w-[34%] px-3.5 py-2.5">Preview</th>
+                          <th className="w-[24%] px-3.5 py-2.5">Environment</th>
+                          <th className="w-[14%] px-3.5 py-2.5">Avg CPU</th>
+                          <th className="w-[14%] px-3.5 py-2.5">RAM</th>
+                          <th className="w-[14%] px-3.5 py-2.5 text-right">Inspect</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
                         {previewConsumption.map((row) => (
                           <tr key={row.previewId} className="hover:bg-neutral-50/80 transition-colors">
-                            <td className="px-3.5 py-2.5 font-medium text-neutral-900">
-                              {row.projectName} · PR #{row.prNumber}
+                            <td className="px-3.5 py-2.5 font-medium text-neutral-900 max-w-[220px]">
+                              <span
+                                title={`${row.projectName || "Project"} · PR #${row.prNumber ?? "—"}`}
+                                className="block truncate"
+                              >
+                                {row.projectName || "Project"} · PR #{row.prNumber ?? "—"}
+                              </span>
                             </td>
                             <td className="px-3.5 py-2.5">
-                              <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700">
+                              <span
+                                title={row.environmentName || "default"}
+                                className="inline-block font-mono text-[11px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 max-w-[140px] truncate"
+                              >
                                 {row.environmentName || "default"}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2.5 font-mono text-neutral-800 tabular-nums">{row.avgCpuPercent}%</td>
-                            <td className="px-3.5 py-2.5 font-mono text-neutral-800 tabular-nums">{row.memoryMb} MB</td>
+                            <td className="px-3.5 py-2.5 font-mono text-neutral-800 tabular-nums whitespace-nowrap">
+                              {formatDecimal(row.avgCpuPercent ?? 0, 1)}%
+                            </td>
+                            <td className="px-3.5 py-2.5 font-mono text-neutral-800 tabular-nums whitespace-nowrap">
+                              {formatCount(row.memoryMb ?? 0, "0")} MB
+                            </td>
                             <td className="px-3.5 py-2.5 text-right">
                               <Link
                                 to={`/previews/${row.previewId}`}
-                                className="inline-flex items-center gap-1 text-neutral-700 hover:text-neutral-950 font-medium"
+                                className="inline-flex items-center gap-1 text-neutral-700 hover:text-neutral-950 font-medium whitespace-nowrap"
                               >
-                                Details <ExternalLink className="w-3 h-3" />
+                                Details <ExternalLink className="w-3 h-3 shrink-0" />
                               </Link>
                             </td>
                           </tr>
@@ -642,38 +674,45 @@ export default function Analytics() {
                   </span>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[640px] table-fixed text-left text-xs">
                     <thead className="bg-neutral-50 border-b border-neutral-200 text-neutral-500 font-medium text-[11px]">
                       <tr>
-                        <th className="px-5 py-2.5">Project</th>
-                        <th className="px-4 py-2.5">Framework</th>
-                        <th className="px-4 py-2.5">Builds</th>
-                        <th className="px-4 py-2.5">Success Rate</th>
-                        <th className="px-4 py-2.5">Avg Duration</th>
-                        <th className="px-5 py-2.5 text-right">Live Previews</th>
+                        <th className="w-[32%] px-5 py-2.5">Project</th>
+                        <th className="w-[18%] px-4 py-2.5">Framework</th>
+                        <th className="w-[12%] px-4 py-2.5">Builds</th>
+                        <th className="w-[14%] px-4 py-2.5">Success Rate</th>
+                        <th className="w-[12%] px-4 py-2.5">Avg Duration</th>
+                        <th className="w-[12%] px-5 py-2.5 text-right">Live Previews</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
-                      {byProject.map((proj) => (
+                      {byProject.map((proj) => {
+                        const displayProjName = proj.name || proj.repoSlug || "Untitled Project";
+                        return (
                         <tr key={proj.projectId} className="hover:bg-neutral-50/80 transition-colors">
-                          <td className="px-5 py-3">
+                          <td className="px-5 py-3 max-w-[260px]">
                             <Link
                               to={`/projects/${proj.projectId}`}
-                              className="font-semibold text-neutral-950 hover:underline block"
+                              title={displayProjName}
+                              className="font-semibold text-neutral-950 hover:underline block truncate"
                             >
-                              {proj.name}
+                              {displayProjName}
                             </Link>
-                            <span className="font-mono text-[11px] text-neutral-500">{proj.repoSlug}</span>
+                            {proj.repoSlug && (
+                              <span title={proj.repoSlug} className="font-mono text-[11px] text-neutral-500 block truncate">
+                                {proj.repoSlug}
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <FrameworkBadge framework={proj.framework} />
                           </td>
-                          <td className="px-4 py-3 font-mono text-neutral-800 tabular-nums">{proj.totalBuilds}</td>
+                          <td className="px-4 py-3 font-mono text-neutral-800 tabular-nums">{formatCount(proj.totalBuilds ?? 0, "0")}</td>
                           <td className="px-4 py-3 font-mono text-neutral-800 tabular-nums">
-                            {proj.successRate !== null ? (
+                            {proj.successRate != null && Number.isFinite(Number(proj.successRate)) ? (
                               <span className="inline-flex items-center gap-2">
                                 <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                     proj.successRate >= 80
                                       ? "bg-emerald-500"
                                       : proj.successRate >= 50
@@ -681,26 +720,29 @@ export default function Analytics() {
                                         : "bg-red-500"
                                   }`}
                                 />
-                                <span>{proj.successRate}%</span>
+                                <span>{formatDecimal(proj.successRate, 1)}%</span>
                               </span>
                             ) : (
                               "—"
                             )}
                           </td>
                           <td className="px-4 py-3 font-mono text-neutral-800 tabular-nums">
-                            {proj.avgDurationSec !== null ? `${proj.avgDurationSec}s` : "—"}
+                            {proj.avgDurationSec != null && Number.isFinite(Number(proj.avgDurationSec))
+                              ? `${formatDecimal(proj.avgDurationSec, 1)}s`
+                              : "—"}
                           </td>
                           <td className="px-5 py-3 text-right font-mono text-neutral-800 tabular-nums">
-                            {proj.livePreviews}
+                            {formatCount(proj.livePreviews ?? 0, "0")}
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               </section>
             )}
-          </motion.div>
+          </div>
         )}
       </main>
     </div>

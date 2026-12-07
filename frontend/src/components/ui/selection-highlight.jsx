@@ -18,9 +18,9 @@ export function SelectionHighlight({ children, className }) {
       {/* Selection box border + diagonal hatch */}
       <motion.span
         aria-hidden="true"
-        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
+        initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, transform: "scale(0.97)" }}
+        animate={{ opacity: 1, transform: "scale(1)" }}
+        transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1], delay: prefersReducedMotion ? 0 : 0.1 }}
         className="pointer-events-none absolute inset-0 border-[1.5px] border-[#3b82f6]"
         style={{
           backgroundImage:

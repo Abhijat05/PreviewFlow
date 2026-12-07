@@ -27,7 +27,7 @@ export default function Pricing() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 font-sans selection:bg-neutral-900 selection:text-white relative overflow-x-hidden">
+    <div className="min-h-svh bg-white text-neutral-900 font-sans selection:bg-neutral-900 selection:text-white relative overflow-x-clip">
       <Navbar />
 
       <main className="w-full relative z-10">
@@ -37,7 +37,7 @@ export default function Pricing() {
 
           {/* Hero Text */}
           <div className="text-center max-w-4xl mx-auto mb-16">
-            <h1 className="text-5xl md:text-7xl font-bold tracking-tighter text-neutral-950 mb-6 mx-auto leading-[0.95]">
+            <h1 className="text-4xl sm:text-5xl md:text-7xl font-bold tracking-tighter text-neutral-950 mb-6 mx-auto leading-[1.05]">
               Pricing tied to active projects and build slots
             </h1>
             <p className="text-lg text-neutral-600 mb-9 max-w-2xl mx-auto leading-relaxed">
@@ -47,11 +47,11 @@ export default function Pricing() {
 
             {/* Animated Billing Toggle */}
             <div className="flex flex-col items-center gap-3">
-              <div className="bg-neutral-100 p-1 rounded-full relative inline-flex items-center border border-neutral-200/70">
+              <div className="bg-neutral-100 p-1 rounded-full relative inline-flex flex-wrap justify-center max-w-full items-center border border-neutral-200/70">
                 <button
                   type="button"
                   onClick={() => setBillingCycle("monthly")}
-                  className="relative z-10 px-6 py-2 text-sm font-semibold rounded-full transition-colors duration-200"
+                  className="relative z-10 px-4 sm:px-6 py-2 text-sm font-semibold rounded-full transition-colors duration-200 whitespace-nowrap"
                 >
                   <span
                     className={
@@ -66,14 +66,14 @@ export default function Pricing() {
                     <motion.div
                       layoutId="pill"
                       className="absolute inset-0 bg-white rounded-full shadow-sm z-[-1]"
-                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      transition={{ type: "spring", duration: 0.24, bounce: 0 }}
                     />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setBillingCycle("yearly")}
-                  className="relative z-10 px-6 py-2 text-sm font-semibold rounded-full transition-colors duration-200 flex items-center gap-2"
+                  className="relative z-10 px-4 sm:px-6 py-2 text-sm font-semibold rounded-full transition-colors duration-200 flex items-center gap-2 whitespace-nowrap"
                 >
                   <span
                     className={
@@ -84,19 +84,19 @@ export default function Pricing() {
                   >
                     Yearly
                   </span>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">
+                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide whitespace-nowrap">
                     Save 20%
                   </span>
                   {billingCycle === "yearly" && (
                     <motion.div
                       layoutId="pill"
                       className="absolute inset-0 bg-white rounded-full shadow-sm z-[-1]"
-                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      transition={{ type: "spring", duration: 0.24, bounce: 0 }}
                     />
                   )}
                 </button>
               </div>
-              <SafeTextMorph className="text-xs font-medium text-neutral-500">
+              <SafeTextMorph className="text-xs font-medium text-neutral-500 tabular-nums">
                 {billingCycle === "monthly"
                   ? "Billed monthly · Cancel anytime"
                   : "Billed annually · 20% discount applied"}
@@ -185,22 +185,22 @@ export default function Pricing() {
             </h2>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[560px] table-fixed text-left border-collapse">
                 <thead>
                   <tr className="border-b border-neutral-200">
-                    <th className="pb-5 px-6 text-xs font-bold text-neutral-500 uppercase tracking-wider w-1/3">
+                    <th className="pb-5 px-3 sm:px-6 text-xs font-bold text-neutral-500 uppercase tracking-wider w-1/3">
                       Capability
                     </th>
-                    <th className="pb-5 px-6 text-sm font-bold text-neutral-900 text-center w-1/6">
+                    <th className="pb-5 px-3 sm:px-6 text-sm font-bold text-neutral-900 text-center w-1/6">
                       Free
                     </th>
-                    <th className="pb-5 px-6 text-sm font-bold text-neutral-900 text-center w-1/6">
+                    <th className="pb-5 px-3 sm:px-6 text-sm font-bold text-neutral-900 text-center w-1/6">
                       Hobby
                     </th>
-                    <th className="pb-5 px-6 text-sm font-bold text-blue-600 text-center w-1/6">
+                    <th className="pb-5 px-3 sm:px-6 text-sm font-bold text-blue-600 text-center w-1/6">
                       Pro
                     </th>
-                    <th className="pb-5 px-6 text-sm font-bold text-neutral-900 text-center w-1/6">
+                    <th className="pb-5 px-3 sm:px-6 text-sm font-bold text-neutral-900 text-center w-1/6">
                       Enterprise
                     </th>
                   </tr>
@@ -265,14 +265,14 @@ export default function Pricing() {
               <button
                 type="button"
                 onClick={() => handlePlanAction("Free")}
-                className="px-7 py-3.5 bg-white text-neutral-950 rounded-full font-semibold text-sm hover:bg-neutral-200 transition-all"
+                className="px-7 py-3.5 bg-white text-neutral-950 rounded-full font-semibold text-sm hover:bg-neutral-200 transition-[transform,background-color] duration-150 active:scale-[0.97]"
               >
                 {isLoggedIn ? "Open Dashboard" : "Start on Free"}
               </button>
               <button
                 type="button"
                 onClick={() => handlePlanAction("Enterprise")}
-                className="px-7 py-3.5 bg-transparent border border-white/25 text-white rounded-full font-semibold text-sm hover:bg-white/10 transition-all"
+                className="px-7 py-3.5 bg-transparent border border-white/25 text-white rounded-full font-semibold text-sm hover:bg-white/10 transition-[transform,background-color] duration-150 active:scale-[0.97]"
               >
                 Talk to Sales
               </button>
@@ -304,17 +304,17 @@ function PricingCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay }}
-      className={`p-7 rounded-2xl flex flex-col h-full transition-all duration-200 relative group ${
+      initial={{ opacity: 0, transform: "translateY(10px)" }}
+      animate={{ opacity: 1, transform: "translateY(0px)" }}
+      transition={{ duration: 0.24, delay: Math.min(delay || 0, 0.12), ease: [0.23, 1, 0.32, 1] }}
+      className={`p-7 rounded-2xl flex flex-col h-full transition-[border-color,box-shadow] duration-200 relative group ${
         highlight
           ? "bg-white ring-2 ring-blue-600 shadow-xl z-10 lg:scale-[1.03]"
           : "bg-white border border-neutral-200 hover:border-neutral-300 hover:shadow-md"
       }`}
     >
       {highlight && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm">
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-blue-600 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm whitespace-nowrap">
           Most Popular
         </div>
       )}
@@ -358,7 +358,7 @@ function PricingCard({
           </div>
         )}
         {period && (
-          <SafeTextMorph className="text-neutral-500 text-xs font-medium ml-1.5">
+          <SafeTextMorph className="text-neutral-500 text-xs font-medium ml-1.5 whitespace-nowrap">
             {period}
           </SafeTextMorph>
         )}
@@ -386,10 +386,10 @@ function PricingCard({
       <button
         type="button"
         onClick={onAction}
-        className={`w-full py-3 rounded-full font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
+        className={`w-full px-5 py-3 rounded-full font-semibold text-sm transition-[transform,background-color,border-color,box-shadow] duration-150 [transition-timing-function:var(--ease-out)] flex items-center justify-center gap-2 ${
           ctaStyle === "black"
-            ? "bg-neutral-950 text-white hover:bg-neutral-800 shadow-md active:scale-[0.98]"
-            : "bg-white text-neutral-950 border border-neutral-200 hover:border-neutral-950 shadow-xs active:scale-[0.98]"
+            ? "bg-neutral-950 text-white hover:bg-neutral-800 shadow-md active:scale-[0.97]"
+            : "bg-white text-neutral-950 border border-neutral-200 hover:border-neutral-950 shadow-xs active:scale-[0.97]"
         }`}
       >
         <span>{cta}</span>
@@ -408,11 +408,11 @@ function TableRow({ label, free, hobby, pro, ent }) {
 
   return (
     <tr className="border-b border-neutral-100 hover:bg-neutral-50/70 transition-colors">
-      <td className="py-4 px-6 font-medium text-neutral-700">{label}</td>
-      <td className="py-4 px-6 text-center">{renderCell(free)}</td>
-      <td className="py-4 px-6 text-center">{renderCell(hobby)}</td>
-      <td className="py-4 px-6 text-center">{renderCell(pro)}</td>
-      <td className="py-4 px-6 text-center">{renderCell(ent)}</td>
+      <td className="py-4 px-3 sm:px-6 font-medium text-neutral-700">{label}</td>
+      <td className="py-4 px-3 sm:px-6 text-center">{renderCell(free)}</td>
+      <td className="py-4 px-3 sm:px-6 text-center">{renderCell(hobby)}</td>
+      <td className="py-4 px-3 sm:px-6 text-center">{renderCell(pro)}</td>
+      <td className="py-4 px-3 sm:px-6 text-center">{renderCell(ent)}</td>
     </tr>
   );
 }

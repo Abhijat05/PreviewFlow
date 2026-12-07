@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { FolderTree, Loader2, RotateCcw, Save, TerminalSquare } from "lucide-react";
 import api from "../../api.js";
 
@@ -113,6 +113,7 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
   const [saving, setSaving] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [hints, setHints] = useState(null);
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     setBuildPreset(project?.buildPreset || project?.framework || "");
@@ -230,11 +231,11 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
   return (
     <section className="bg-white border border-neutral-200 rounded-xl shadow-xs overflow-hidden">
       <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700 shrink-0">
             <TerminalSquare className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-neutral-950">
               Build &amp; Monorepo Configuration
             </h2>
@@ -248,12 +249,12 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
           type="button"
           onClick={handleScanRepo}
           disabled={scanning || !project?.id}
-          className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+          className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
         >
           {scanning ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
           ) : (
-            <FolderTree className="w-3.5 h-3.5 text-neutral-500" />
+            <FolderTree className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
           )}
           Scan Repo
         </button>
@@ -302,50 +303,66 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
           </div>
         </div>
 
-        {(workspaceCandidates.length > 0 || hints?.packageManager) && (
-          <motion.div
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16 }}
-            className="p-3 bg-neutral-50 border border-neutral-200 rounded-lg space-y-2"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
-              <span>
-                Detected workspace package manager:{" "}
-                <strong className="font-mono text-neutral-900">
-                  {hints?.packageManager || "npm"}
-                </strong>
-              </span>
-              {hints?.suggestedFramework && (
-                <span>
-                  Suggested preset:{" "}
-                  <strong className="font-mono text-neutral-900">
-                    {hints.suggestedFramework}
-                  </strong>
-                </span>
-              )}
-            </div>
-            {workspaceCandidates.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-neutral-500 mr-1">Workspace apps:</span>
-                {workspaceCandidates.map((dir) => (
-                  <button
-                    key={dir}
-                    type="button"
-                    onClick={() => setRootDirectory(dir)}
-                    className={`px-2 py-0.5 text-[11px] font-mono rounded border transition-colors ${
-                      rootDirectory === dir
-                        ? "bg-neutral-900 text-white border-neutral-900"
-                        : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
-                    }`}
-                  >
-                    {dir}
-                  </button>
-                ))}
-              </div>
+            {(workspaceCandidates.length > 0 || hints?.packageManager || scanning) && (
+              <motion.div
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, transform: "translateY(4px)" }
+                }
+                animate={{ opacity: 1, transform: "translateY(0px)" }}
+                transition={{
+                  duration: shouldReduceMotion ? 0.1 : 0.16,
+                  ease: [0.23, 1, 0.32, 1]
+                }}
+                className="p-3 bg-neutral-50 border border-neutral-200 rounded-lg space-y-2 min-h-[68px]"
+              >
+                {scanning && !hints ? (
+                  <div className="space-y-2 animate-pulse">
+                    <div className="h-4 w-56 bg-neutral-200 rounded" />
+                    <div className="h-5 w-40 bg-neutral-100 rounded" />
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600">
+                      <span>
+                        Detected workspace package manager:{" "}
+                        <strong className="font-mono text-neutral-900">
+                          {hints?.packageManager || "npm"}
+                        </strong>
+                      </span>
+                      {hints?.suggestedFramework && (
+                        <span>
+                          Suggested preset:{" "}
+                          <strong className="font-mono text-neutral-900">
+                            {hints.suggestedFramework}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                    {workspaceCandidates.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-neutral-500 mr-1">Workspace apps:</span>
+                        {workspaceCandidates.map((dir) => (
+                          <button
+                            key={dir}
+                            type="button"
+                            onClick={() => setRootDirectory(dir)}
+                            className={`px-2 py-0.5 text-[11px] font-mono rounded border transition-colors ${
+                              rootDirectory === dir
+                                ? "bg-neutral-900 text-white border-neutral-900"
+                                : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
+                            }`}
+                          >
+                            {dir}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </motion.div>
             )}
-          </motion.div>
-        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
@@ -452,13 +469,13 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
         </div>
 
         <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleResetOverrides}
-              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-600 hover:text-neutral-900 rounded-md inline-flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-600 hover:text-neutral-900 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               Reset Overrides
             </button>
             <span className="text-[11px] text-neutral-500 hidden sm:inline">
@@ -469,12 +486,12 @@ export default function ProjectBuildSettingsSection({ project, onUpdated, showTo
           <button
             type="submit"
             disabled={saving || !project?.id}
-            className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
           >
             {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-3.5 h-3.5 shrink-0" />
             )}
             Save Build Configuration
           </button>

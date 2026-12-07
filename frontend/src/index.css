@@ -62,7 +62,58 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Geist Fallback';
+  src: local('Segoe UI'), local('Arial'), local('Helvetica Neue');
+  size-adjust: 100%;
+  ascent-override: 96%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Geist Mono Fallback';
+  src: local('Consolas'), local('Courier New');
+  size-adjust: 95%;
+  ascent-override: 92%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+
+  body {
+    overscroll-behavior: none;
+  }
+
+  button,
+  a,
+  [role="button"],
+  .tappable {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+
   :root {
   --background: oklch(0.9900 0 0);
   --foreground: oklch(0 0 0);
@@ -96,9 +147,9 @@
   --sidebar-accent-foreground: oklch(0 0 0);
   --sidebar-border: oklch(0.9400 0 0);
   --sidebar-ring: oklch(0 0 0);
-  --font-sans: 'Roobert', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Roobert', 'Geist', 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: Geist Mono, monospace;
+  --font-mono: 'Geist Mono', 'Geist Mono Fallback', ui-monospace, monospace;
   --radius: 0.5rem;
   --shadow-x: 0px;
   --shadow-y: 1px;
@@ -116,6 +167,9 @@
   --shadow-2xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.45);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .dark {
@@ -151,9 +205,9 @@
   --sidebar-accent-foreground: oklch(1 0 0);
   --sidebar-border: oklch(0.3200 0 0);
   --sidebar-ring: oklch(0.7200 0 0);
-  --font-sans: 'Roobert', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Roobert', 'Geist', 'Geist Fallback', ui-sans-serif, system-ui, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: Geist Mono, monospace;
+  --font-mono: 'Geist Mono', 'Geist Mono Fallback', ui-monospace, monospace;
   --radius: 0.5rem;
   --shadow-x: 0px;
   --shadow-y: 1px;
@@ -171,6 +225,9 @@
   --shadow-2xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.45);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @theme inline {
@@ -270,4 +327,89 @@
     rgba(24, 24, 27, 0.14) 0 2px,
     transparent 2px 6px
   );
+}
+
+/* Reserve intrinsic inline width of longest dynamic label without duplicate DOM text nodes */
+.pf-reserve {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pf-reserve::after {
+  content: attr(data-reserve);
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Interruptible CSS entrances via @starting-style */
+.pf-toast-enter {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+}
+@starting-style {
+  .pf-toast-enter {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+.pf-modal-enter {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+@starting-style {
+  .pf-modal-enter {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.pf-backdrop-enter {
+  opacity: 1;
+  transition: opacity 160ms var(--ease-out);
+}
+@starting-style {
+  .pf-backdrop-enter {
+    opacity: 0;
+  }
+}
+
+.pf-drawer-enter {
+  opacity: 1;
+  transform: translateX(0);
+  transition: transform 280ms var(--ease-drawer), opacity 200ms var(--ease-out);
+}
+@starting-style {
+  .pf-drawer-enter {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-toast-enter,
+  .pf-modal-enter,
+  .pf-drawer-enter {
+    transform: none;
+    transition: opacity 150ms ease;
+  }
+  .pf-toast-enter,
+  .pf-modal-enter,
+  .pf-backdrop-enter,
+  .pf-drawer-enter {
+    transition-duration: 150ms;
+  }
+  @starting-style {
+    .pf-toast-enter,
+    .pf-modal-enter,
+    .pf-drawer-enter {
+      transform: none;
+      opacity: 0;
+    }
+  }
 }

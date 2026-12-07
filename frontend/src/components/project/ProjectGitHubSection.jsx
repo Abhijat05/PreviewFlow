@@ -287,19 +287,6 @@ export default function ProjectGitHubSection({
         </div>
 
         <form onSubmit={handleSaveSettings} className="p-5 space-y-6">
-          {(!githubSynced || branchWarning) && (
-            <div
-              role="status"
-              className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 bg-amber-50/70 text-xs text-amber-900"
-            >
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="font-medium">GitHub branch sync fallback active</p>
-                <p className="text-amber-800">{branchWarning}</p>
-              </div>
-            </div>
-          )}
-
           {/* Default Branch */}
           <div className="space-y-1.5">
             <label
@@ -366,7 +353,7 @@ export default function ProjectGitHubSection({
                 {branchMode === "all" && (
                   <motion.span
                     layoutId="github-branch-mode-pill"
-                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                    transition={{ type: "spring", duration: 0.22, bounce: 0 }}
                     className="absolute inset-0 bg-white rounded-md shadow-xs -z-10"
                   />
                 )}
@@ -385,7 +372,7 @@ export default function ProjectGitHubSection({
                 {branchMode === "selected" && (
                   <motion.span
                     layoutId="github-branch-mode-pill"
-                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                    transition={{ type: "spring", duration: 0.22, bounce: 0 }}
                     className="absolute inset-0 bg-white rounded-md shadow-xs -z-10"
                   />
                 )}
@@ -395,9 +382,9 @@ export default function ProjectGitHubSection({
 
             {branchMode === "selected" && (
               <motion.div
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16 }}
+                initial={{ opacity: 0, transform: "translateY(4px)" }}
+                animate={{ opacity: 1, transform: "translateY(0px)" }}
+                transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
                 className="p-4 rounded-lg border border-neutral-200 bg-neutral-50/50 space-y-3"
               >
                 {hasLiveBranches && (
@@ -414,14 +401,14 @@ export default function ProjectGitHubSection({
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() => toggleAllowedBranch(branch.name)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-mono max-w-full min-w-0 [overflow-wrap:anywhere] transition-colors ${
                               isSelected
                                 ? "bg-neutral-900 text-white border-neutral-900"
                                 : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-300"
                             }`}
                           >
-                            {branch.protected && <Lock className="w-3 h-3 opacity-75" />}
-                            <span>{branch.name}</span>
+                            {branch.protected && <Lock className="w-3 h-3 opacity-75 shrink-0" />}
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{branch.name}</span>
                           </button>
                         );
                       })}
@@ -438,16 +425,16 @@ export default function ProjectGitHubSection({
                       {customOnlyBranches.map((branchName) => (
                         <span
                           key={branchName}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-neutral-900 bg-neutral-900 text-white text-xs font-mono"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-neutral-900 bg-neutral-900 text-white text-xs font-mono max-w-full min-w-0"
                         >
-                          <span>{branchName}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{branchName}</span>
                           <button
                             type="button"
                             onClick={() => toggleAllowedBranch(branchName)}
                             aria-label={`Remove branch ${branchName}`}
-                            className="hover:text-neutral-300 transition-colors"
+                            className="hover:text-neutral-300 shrink-0 transition-colors"
                           >
-                            <X className="w-3 h-3" />
+                            <X className="w-3 h-3 shrink-0" />
                           </button>
                         </span>
                       ))}
@@ -455,15 +442,16 @@ export default function ProjectGitHubSection({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
+                    maxLength={120}
                     aria-label="Add custom branch"
                     value={customBranchInput}
                     onChange={(e) => setCustomBranchInput(e.target.value)}
                     onKeyDown={handleCustomBranchKeyDown}
                     placeholder="Add branch manually (e.g. develop)"
-                    className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-neutral-200 rounded-md text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
+                    className="flex-1 min-w-[180px] px-3 py-1.5 text-xs font-mono bg-white border border-neutral-200 rounded-md text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 focus:border-neutral-400"
                   />
                   <button
                     type="button"
@@ -476,11 +464,13 @@ export default function ProjectGitHubSection({
                   </button>
                 </div>
 
-                {selectedBranches.length === 0 && (
-                  <p className="text-xs text-amber-700">
-                    Select at least one branch above or add a branch tag manually.
-                  </p>
-                )}
+                <div className="min-h-[20px]">
+                  {selectedBranches.length === 0 && (
+                    <p className="text-xs text-amber-700">
+                      Select at least one branch above or add a branch tag manually.
+                    </p>
+                  )}
+                </div>
               </motion.div>
             )}
           </div>
@@ -553,16 +543,29 @@ export default function ProjectGitHubSection({
             <button
               type="submit"
               disabled={saving || !project?.id}
-              className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
             >
               {saving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : (
-                <Save className="w-3.5 h-3.5" />
+                <Save className="w-3.5 h-3.5 shrink-0" />
               )}
               Save Branch Settings
             </button>
           </div>
+
+          {(!githubSynced || branchWarning) && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 bg-amber-50/70 text-xs text-amber-900"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-medium">GitHub branch sync fallback active</p>
+                <p className="text-amber-800 [overflow-wrap:anywhere]">{branchWarning}</p>
+              </div>
+            </div>
+          )}
         </form>
       </section>
 
@@ -616,7 +619,7 @@ export default function ProjectGitHubSection({
               type="button"
               onClick={handleSyncWebhook}
               disabled={webhookBusy || !project?.id}
-              className="px-3 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${webhookBusy ? "animate-spin" : ""}`} />
               Sync Webhook
@@ -626,7 +629,7 @@ export default function ProjectGitHubSection({
               type="button"
               onClick={handleRemoveWebhook}
               disabled={webhookBusy || !project?.hasWebhook}
-              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Remove Webhook

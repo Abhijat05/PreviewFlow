@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   AlertTriangle,
@@ -47,6 +47,7 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
   const [envVars, setEnvVars] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const shouldReduceMotion = useReducedMotion();
 
   const [newKey, setNewKey] = useState("");
   const [newValue, setNewValue] = useState("");
@@ -406,17 +407,6 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
           </div>
         </div>
 
-        {(isReservedKey || hasInvalidKeyFormat) && (
-          <div className="flex items-start gap-2 p-2.5 rounded-lg border border-amber-200 bg-amber-50/70 text-xs text-amber-900">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span>
-              {isReservedKey
-                ? `Key '${normalizedKey}' is reserved (e.g. PORT, PATH, HOST, NODE_OPTIONS) and cannot be overridden.`
-                : "Key must start with A-Z or _ and contain only A-Z, 0-9, or _ (max 64 chars)."}
-            </span>
-          </div>
-        )}
-
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-5">
             <label className="inline-flex items-center gap-2 text-xs text-neutral-700 cursor-pointer">
@@ -443,16 +433,27 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
           <button
             type="submit"
             disabled={submitting || !projectId}
-            className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
           >
             {submitting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
             )}
             Save Variable
           </button>
         </div>
+
+        {(isReservedKey || hasInvalidKeyFormat) && (
+          <div className="flex items-start gap-2 p-2.5 rounded-lg border border-amber-200 bg-amber-50/70 text-xs text-amber-900">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              {isReservedKey
+                ? `Key '${normalizedKey}' is reserved (e.g. PORT, PATH, HOST, NODE_OPTIONS) and cannot be overridden.`
+                : "Key must start with A-Z or _ and contain only A-Z, 0-9, or _ (max 64 chars)."}
+            </span>
+          </div>
+        )}
       </form>
 
       {/* Variables List */}
@@ -514,101 +515,107 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
               <div key={env.id} className="px-5 py-4 hover:bg-neutral-50/60 transition-colors space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs sm:text-sm font-mono font-semibold text-neutral-950">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="text-xs sm:text-sm font-mono font-semibold text-neutral-950 min-w-0 [overflow-wrap:anywhere]">
                         {env.key}
                       </span>
 
                       {env.isSecret && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[10px] font-medium">
-                          <Lock className="w-2.5 h-2.5" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-neutral-200 bg-neutral-100 text-neutral-700 text-[10px] font-medium shrink-0 whitespace-nowrap">
+                          <Lock className="w-2.5 h-2.5 shrink-0" />
                           Secret
                         </span>
                       )}
 
                       {env.exposeAtBuild && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-medium">
-                          <Box className="w-2.5 h-2.5" />
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-medium shrink-0 whitespace-nowrap">
+                          <Box className="w-2.5 h-2.5 shrink-0" />
                           Build arg
                         </span>
                       )}
 
                       {env.environment && env.environment !== "ALL" && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[10px] font-mono font-medium">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 text-[10px] font-mono font-medium shrink-0 max-w-full truncate">
                           env:{env.environment}
                         </span>
                       )}
                     </div>
 
-                    <div className="text-xs font-mono text-neutral-600 break-all">
+                    <div className="text-xs font-mono text-neutral-600 [overflow-wrap:anywhere]">
                       {displayValue}
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {(!env.isSecret || isRevealed) && displayValue && (
-                      <button
-                        type="button"
-                        onClick={() => handleCopyEnvValue(env.id, displayValue)}
-                        aria-label={`Copy ${env.key}`}
-                        className="px-2 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-600 hover:text-neutral-950 rounded-md inline-flex items-center gap-1 transition-colors"
-                        title="Copy value"
-                      >
-                        {copiedId === env.id ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    )}
-
                     {env.isSecret && (
                       <button
                         type="button"
                         onClick={() => handleToggleReveal(env)}
                         disabled={revealingId === env.id}
                         aria-label={isRevealed ? `Hide ${env.key}` : `Reveal ${env.key}`}
-                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50 text-neutral-700 rounded-md inline-flex items-center gap-1 transition-colors"
+                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-50 text-neutral-700 rounded-md inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                       >
                         {revealingId === env.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                         ) : isRevealed ? (
-                          <EyeOff className="w-3.5 h-3.5" />
+                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
                         ) : (
-                          <Eye className="w-3.5 h-3.5" />
+                          <Eye className="w-3.5 h-3.5 shrink-0" />
                         )}
-                        <SafeTextMorph>{isRevealed ? "Hide" : "Reveal"}</SafeTextMorph>
+                        <span className="pf-reserve" data-reserve="Reveal">
+                          <SafeTextMorph>{isRevealed ? "Hide" : "Reveal"}</SafeTextMorph>
+                        </span>
                       </button>
                     )}
+
+                    <div className="w-[34px] flex justify-center shrink-0">
+                      {(!env.isSecret || isRevealed) && displayValue && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyEnvValue(env.id, displayValue)}
+                          aria-label={`Copy ${env.key}`}
+                          className="px-2 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-600 hover:text-neutral-950 rounded-md inline-flex items-center gap-1 transition-colors"
+                          title="Copy value"
+                        >
+                          {copiedId === env.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                    </div>
 
                     <button
                       type="button"
                       onClick={() => (isEditing ? cancelEdit() : startEdit(env))}
                       aria-label={`Edit ${env.key}`}
-                      className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1 transition-colors"
+                      className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-3.5 h-3.5 shrink-0" />
                       Edit
                     </button>
 
                     {isConfirmingDelete ? (
-                      <div className="inline-flex items-center gap-1 bg-red-50 border border-red-200 rounded-md px-1.5 py-1">
+                      <div className="inline-flex flex-wrap items-center gap-1 bg-red-50 border border-red-200 rounded-md px-1.5 py-1">
                         <span className="text-[11px] font-medium text-red-800 px-1">Delete?</span>
                         <button
                           type="button"
                           onClick={() => handleDelete(env)}
                           disabled={deletingId === env.id}
                           aria-label={`Confirm delete ${env.key}`}
-                          className="px-2 py-0.5 text-[11px] font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded transition-colors"
+                          className="px-2 py-0.5 text-[11px] font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded whitespace-nowrap transition-colors"
                         >
-                          {deletingId === env.id ? "Deleting..." : "Confirm"}
+                          <span className="pf-reserve" data-reserve="Deleting...">
+                            {deletingId === env.id ? "Deleting..." : "Confirm"}
+                          </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
                           disabled={deletingId === env.id}
                           aria-label={`Cancel delete ${env.key}`}
-                          className="px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-white rounded transition-colors"
+                          className="px-2 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-white rounded whitespace-nowrap transition-colors"
                         >
                           Cancel
                         </button>
@@ -621,9 +628,9 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
                           setConfirmDeleteId(env.id);
                         }}
                         aria-label={`Delete ${env.key}`}
-                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-red-200 hover:bg-red-50 hover:text-red-700 text-neutral-600 rounded-md inline-flex items-center gap-1 transition-colors"
+                        className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-red-200 hover:bg-red-50 hover:text-red-700 text-neutral-600 rounded-md inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
                         Delete
                       </button>
                     )}
@@ -632,9 +639,16 @@ export default function ProjectEnvVarsSection({ projectId, showToast }) {
 
                 {isEditing && (
                   <motion.div
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.16 }}
+                    initial={
+                      shouldReduceMotion
+                        ? { opacity: 0 }
+                        : { opacity: 0, transform: "translateY(-4px)" }
+                    }
+                    animate={{ opacity: 1, transform: "translateY(0px)" }}
+                    transition={{
+                      duration: shouldReduceMotion ? 0.1 : 0.16,
+                      ease: [0.23, 1, 0.32, 1]
+                    }}
                     className="p-3.5 rounded-lg border border-neutral-200 bg-neutral-50 space-y-3"
                   >
                     <div className="space-y-1">

@@ -188,9 +188,9 @@ export default function Footer() {
         <div className="border-t border-neutral-200 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs font-medium text-neutral-500">
           <p>© {currentYear} PreviewFlow. All rights reserved.</p>
 
-          <div className="flex flex-wrap justify-center gap-4 md:gap-6">
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 md:gap-6">
             <span>Isolated Docker Sandboxes</span>
-            <span aria-hidden="true" className="text-neutral-300">·</span>
+            <span aria-hidden="true" className="text-neutral-300 hidden sm:inline">·</span>
             <span>HMAC-SHA256 Verified Webhooks</span>
           </div>
         </div>
@@ -209,7 +209,7 @@ function SocialLink({ icon, href, label }) {
       rel="noopener noreferrer"
       aria-label={label}
       title={label}
-      className="w-9 h-9 flex items-center justify-center rounded-full bg-neutral-50 border border-neutral-200 text-neutral-600 hover:bg-neutral-950 hover:border-neutral-950 hover:text-white transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
+      className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full bg-neutral-50 border border-neutral-200 text-neutral-600 hover:bg-neutral-950 hover:border-neutral-950 hover:text-white transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
     >
       {icon}
     </a>

@@ -90,7 +90,7 @@ function LiveBuildTimer({ startTime }) {
     return () => clearInterval(interval);
   }, [startTime]);
 
-  return <span>{formatDuration(elapsed) || "0s"}</span>;
+  return <span className="tabular-nums min-w-[6ch] inline-block">{formatDuration(elapsed) || "0s"}</span>;
 }
 
 function CompactResourceMonitor({ stats, onClick }) {
@@ -133,15 +133,15 @@ function CompactResourceMonitor({ stats, onClick }) {
           </span>
           <SafeTextMorph
             numbers
-            className={isCpuHigh ? "text-red-600 font-semibold tabular-nums" : "text-neutral-900 font-medium tabular-nums"}
+            className={`font-medium tabular-nums ${isCpuHigh ? "text-red-600" : "text-neutral-900"}`}
           >
             {`${cpu.toFixed(1)}%`}
           </SafeTextMorph>
         </div>
         <div className="h-1 w-full bg-neutral-200/70 rounded-full overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${isCpuHigh ? "bg-red-500" : "bg-neutral-900"}`}
-            style={{ width: `${Math.min(cpu, 100)}%` }}
+            className={`h-full w-full origin-left rounded-full transition-transform duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none ${isCpuHigh ? "bg-red-500" : "bg-neutral-900"}`}
+            style={{ transform: `scaleX(${Math.min(1, Math.max(0, cpu / 100))})` }}
           />
         </div>
       </div>
@@ -154,15 +154,15 @@ function CompactResourceMonitor({ stats, onClick }) {
           </span>
           <SafeTextMorph
             numbers
-            className={isMemoryHigh ? "text-amber-600 font-semibold tabular-nums" : "text-neutral-900 font-medium tabular-nums"}
+            className={`font-medium tabular-nums ${isMemoryHigh ? "text-amber-600" : "text-neutral-900"}`}
           >
             {`${memoryMB} MB`}
           </SafeTextMorph>
         </div>
         <div className="h-1 w-full bg-neutral-200/70 rounded-full overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${isMemoryHigh ? "bg-amber-500" : "bg-blue-600"}`}
-            style={{ width: `${Math.min((memoryMB / 512) * 100, 100)}%` }}
+            className={`h-full w-full origin-left rounded-full transition-transform duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none ${isMemoryHigh ? "bg-amber-500" : "bg-blue-600"}`}
+            style={{ transform: `scaleX(${Math.min(1, Math.max(0, memoryMB / 512))})` }}
           />
         </div>
       </div>
@@ -210,14 +210,14 @@ const DeploymentItem = React.memo(function DeploymentItem({
 
   return (
     <div
-      className={`border rounded-xl p-4 bg-white transition-all duration-200 flex flex-col justify-between relative overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-sm ${statusStyle.rowBorder}`}
+      className={`border rounded-xl p-4 bg-white transition-[border-color,box-shadow] duration-200 flex flex-col justify-between relative overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-sm ${statusStyle.rowBorder}`}
     >
       {isBuilding && (
         <div
           aria-hidden="true"
           className="absolute top-0 left-0 right-0 h-0.5 bg-amber-100 overflow-hidden"
         >
-          <div className="h-full w-1/3 bg-amber-500 animate-[loading_2s_ease-in-out_infinite]" />
+          <div className="h-full w-1/3 bg-amber-500 animate-[loading_2s_ease-in-out_infinite] motion-reduce:animate-none" />
         </div>
       )}
       <div>
@@ -238,7 +238,10 @@ const DeploymentItem = React.memo(function DeploymentItem({
               )}
             </div>
             {(pre.branch || pre.commitSha) && (
-              <p className="mt-0.5 text-[11px] font-mono text-neutral-500 truncate">
+              <p
+                title={`${pre.branch || "pr-head"}${pre.commitSha ? ` · ${String(pre.commitSha).slice(0, 7)}` : ""}`}
+                className="mt-0.5 text-[11px] font-mono text-neutral-500 truncate"
+              >
                 {pre.branch || "pr-head"}
                 {pre.commitSha ? ` · ${String(pre.commitSha).slice(0, 7)}` : ""}
               </p>
@@ -268,6 +271,7 @@ const DeploymentItem = React.memo(function DeploymentItem({
               href={pre.url}
               target="_blank"
               rel="noopener noreferrer"
+              title={pre.url}
               className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 hover:bg-neutral-100/70 transition-colors group/url"
             >
               <span className="flex items-center gap-2 min-w-0">
@@ -291,7 +295,7 @@ const DeploymentItem = React.memo(function DeploymentItem({
             </button>
           </div>
         ) : (
-          <div className="w-full h-[34px] flex items-center px-2.5 bg-neutral-50/80 border border-neutral-200/70 border-dashed rounded-lg text-xs text-neutral-400 font-mono">
+          <div className="w-full min-h-[34px] flex items-center px-2.5 py-1.5 bg-neutral-50/80 border border-neutral-200/70 border-dashed rounded-lg text-xs text-neutral-400 font-mono">
             {isBuilding ? (
               <span className="text-amber-700">Building environment...</span>
             ) : isDeleted ? (
@@ -307,30 +311,30 @@ const DeploymentItem = React.memo(function DeploymentItem({
         {isLive && <CompactResourceMonitor stats={stats} onClick={() => onOpenStats(pre)} />}
       </div>
 
-      <div className="mt-3.5 pt-3 border-t border-neutral-100 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+      <div className="mt-3.5 pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <Link
             to={`/previews/${pre.id}`}
-            className="text-xs font-medium text-neutral-900 bg-neutral-100/80 hover:bg-neutral-200/70 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="text-xs font-medium text-neutral-900 bg-neutral-100/80 hover:bg-neutral-200/70 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             Details
           </Link>
           <button
             type="button"
             onClick={() => onViewLogs(pre.id)}
-            className="text-xs font-medium text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="text-xs font-medium text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 px-2.5 py-1.5 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
-            <Terminal className="w-3.5 h-3.5 text-neutral-500" />
+            <Terminal className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
             View Logs
           </button>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => onRebuild(pre)}
             disabled={isProcessing || isBuilding}
-            className={`text-xs font-medium px-2.5 py-1.5 rounded-md border inline-flex items-center gap-1.5 transition-colors ${
+            className={`text-xs font-medium px-2.5 py-1.5 rounded-md border inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
               isBuilding || isProcessing
                 ? "text-neutral-300 border-neutral-100 bg-neutral-50 cursor-not-allowed"
                 : "text-neutral-700 bg-white border-neutral-200 hover:text-blue-700 hover:border-blue-200 hover:bg-blue-50"
@@ -338,14 +342,16 @@ const DeploymentItem = React.memo(function DeploymentItem({
             title="One-click redeploy"
             aria-label={`Redeploy PR #${pre.prNumber}`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isProcessing ? "animate-spin" : ""}`} />
-            <span>{isProcessing ? "Redeploying..." : "Redeploy"}</span>
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isProcessing ? "animate-spin" : ""}`} />
+            <span className="pf-reserve" data-reserve="Redeploying...">
+              {isProcessing ? "Redeploying..." : "Redeploy"}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => onDeleteConfirm(pre)}
             disabled={isProcessing || isDeleted}
-            className={`p-1.5 rounded-md border border-transparent transition-colors ${
+            className={`p-1.5 rounded-md border border-transparent shrink-0 transition-colors ${
               isDeleted || isProcessing
                 ? "text-neutral-300 cursor-not-allowed"
                 : "text-neutral-400 hover:text-red-600 hover:bg-red-50 hover:border-red-100"
@@ -353,7 +359,7 @@ const DeploymentItem = React.memo(function DeploymentItem({
             title="Delete"
             aria-label={`Delete PR #${pre.prNumber}`}
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-4 h-4 shrink-0" />
           </button>
         </div>
       </div>
@@ -392,7 +398,7 @@ export default function ProjectCard({
   }
 
   return (
-    <article className="bg-white border border-neutral-200 hover:border-neutral-300/90 rounded-xl shadow-xs hover:shadow-sm transition-all duration-200 overflow-hidden">
+    <article className="bg-white border border-neutral-200 hover:border-neutral-300/90 rounded-xl shadow-xs hover:shadow-sm transition-[border-color,box-shadow] duration-200 overflow-hidden">
       {/* Project Header */}
       <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
@@ -401,22 +407,22 @@ export default function ProjectCard({
           </div>
 
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <h2
                 title={project.name || project.repoName}
-                className="text-base font-semibold tracking-tight text-neutral-950 truncate min-w-0"
+                className="text-base font-semibold tracking-tight text-neutral-950 truncate max-w-full"
               >
                 {project.name || project.repoName}
               </h2>
               <span
                 title={project.name ? `${project.repoOwner}/${project.repoName}` : `/${project.repoOwner}`}
-                className="text-sm text-neutral-500 font-mono truncate min-w-0"
+                className="text-sm text-neutral-500 font-mono truncate min-w-0 max-w-full"
               >
                 {project.name ? `${project.repoOwner}/${project.repoName}` : `/${project.repoOwner}`}
               </span>
               {project.isArchived && (
-                <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
-                  <Archive className="w-3 h-3" />
+                <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
+                  <Archive className="w-3 h-3 shrink-0" />
                   Archived
                 </span>
               )}
@@ -427,22 +433,22 @@ export default function ProjectCard({
                 className="shrink-0 text-neutral-400 hover:text-neutral-800 transition-colors"
                 title={`Open ${project.repoOwner}/${project.repoName} on GitHub`}
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               </a>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 mt-1">
               <FrameworkBadge framework={project.framework} />
               {project.currentUserRole && project.currentUserRole !== "OWNER" && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-medium">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 text-[11px] font-medium shrink-0 whitespace-nowrap">
                   Shared · {project.currentUserRole.charAt(0) + project.currentUserRole.slice(1).toLowerCase()}
                 </span>
               )}
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${overallBadge}`}>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium shrink-0 whitespace-nowrap ${overallBadge}`}>
                 <SafeTextMorph>{overallLabel}</SafeTextMorph>
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500">
-                <Webhook className="w-3 h-3 text-neutral-400" />
+              <span className="inline-flex items-center gap-1 text-[11px] text-neutral-500 shrink-0 whitespace-nowrap">
+                <Webhook className="w-3 h-3 text-neutral-400 shrink-0" />
                 {project.hasWebhook ? "Webhook active" : "Manual sync"}
               </span>
             </div>
@@ -453,16 +459,16 @@ export default function ProjectCard({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             to={`/projects/${project.id}?tab=builds`}
-            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
-            <History className="w-3.5 h-3.5 text-neutral-500" />
+            <History className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
             Builds
           </Link>
           <Link
             to={`/projects/${project.id}?tab=settings`}
-            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
-            <Settings className="w-3.5 h-3.5 text-neutral-500" />
+            <Settings className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
             Settings
           </Link>
           {latestActivePreview && (
@@ -470,9 +476,9 @@ export default function ProjectCard({
               <button
                 type="button"
                 onClick={() => onViewLogs(latestActivePreview.id)}
-                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-colors"
+                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <Terminal className="w-3.5 h-3.5 text-neutral-500" />
+                <Terminal className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
                 Latest Logs
               </button>
               <button
@@ -483,10 +489,10 @@ export default function ProjectCard({
                   latestActivePreview.status === "building" ||
                   Boolean(project.isArchived)
                 }
-                className="px-2.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-colors"
+                className="px-2.5 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${processingPreview === latestActivePreview.id ? "animate-spin" : ""}`} />
-                Redeploy PR #{latestActivePreview.prNumber}
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${processingPreview === latestActivePreview.id ? "animate-spin" : ""}`} />
+                Redeploy PR #{latestActivePreview.prNumber ?? "—"}
               </button>
             </>
           )}

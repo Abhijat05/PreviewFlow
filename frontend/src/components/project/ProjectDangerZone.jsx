@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
   Archive,
@@ -9,6 +9,7 @@ import {
   X
 } from "lucide-react";
 import api from "../../api.js";
+import { pluralize } from "../../lib/formatters.js";
 
 export default function ProjectDangerZone({
   project,
@@ -20,6 +21,7 @@ export default function ProjectDangerZone({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmRepo, setConfirmRepo] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!deleteOpen) return undefined;
@@ -43,7 +45,7 @@ export default function ProjectDangerZone({
       const closedCount = res.data?.closedPreviewsCount ?? 0;
       showToast?.(
         closedCount > 0
-          ? `Project archived and ${closedCount} active preview(s) stopped.`
+          ? `Project archived and ${closedCount} active ${pluralize(closedCount, "preview")} stopped.`
           : "Project archived.",
         "success"
       );
@@ -161,7 +163,7 @@ export default function ProjectDangerZone({
               type="button"
               onClick={handleRestore}
               disabled={archiving || !project?.id}
-              className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors shrink-0"
+              className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
             >
               {archiving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -175,7 +177,7 @@ export default function ProjectDangerZone({
               type="button"
               onClick={handleArchive}
               disabled={archiving || !project?.id}
-              className="px-3.5 py-2 text-xs font-medium bg-white border border-amber-300 hover:bg-amber-50 disabled:opacity-50 text-amber-800 rounded-md inline-flex items-center gap-1.5 transition-colors shrink-0"
+              className="px-3.5 py-2 text-xs font-medium bg-white border border-amber-300 hover:bg-amber-50 disabled:opacity-50 text-amber-800 rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
             >
               {archiving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -219,7 +221,7 @@ export default function ProjectDangerZone({
             type="button"
             onClick={openDeleteModal}
             disabled={!project?.id}
-            className="px-3.5 py-2 text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors shrink-0"
+            className="px-3.5 py-2 text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Delete Project
@@ -245,10 +247,18 @@ export default function ProjectDangerZone({
               role="dialog"
               aria-modal="true"
               aria-label="Confirm project deletion"
-              initial={{ opacity: 0, scale: 0.96, y: 6 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 6 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              initial={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, transform: "translateY(6px) scale(0.96)" }
+              }
+              animate={{ opacity: 1, transform: "translateY(0px) scale(1)" }}
+              exit={
+                shouldReduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, transform: "translateY(6px) scale(0.96)" }
+              }
+              transition={{ duration: shouldReduceMotion ? 0.1 : 0.18, ease: [0.23, 1, 0.32, 1] }}
               className="relative z-10 bg-white border border-neutral-200 rounded-xl shadow-xl max-w-md w-full p-6 space-y-4"
             >
             <div className="flex items-start justify-between gap-3">
@@ -266,13 +276,13 @@ export default function ProjectDangerZone({
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="text-base font-semibold tracking-tight text-neutral-950">
+            <div className="space-y-1.5 min-w-0">
+              <h3 className="text-base font-semibold tracking-tight text-neutral-950 [overflow-wrap:anywhere]">
                 Delete {project?.repoName}?
               </h3>
-              <p className="text-xs text-neutral-600 leading-relaxed">
+              <p className="text-xs text-neutral-600 leading-relaxed [overflow-wrap:anywhere]">
                 This will permanently delete{" "}
-                <span className="font-mono font-semibold text-neutral-900">
+                <span className="font-mono font-semibold text-neutral-900 [overflow-wrap:anywhere]">
                   {project?.repoOwner}/{project?.repoName}
                 </span>
                 , its preview deployments, build logs, and environment variables.
@@ -280,13 +290,13 @@ export default function ProjectDangerZone({
             </div>
 
             <form onSubmit={handleDelete} className="space-y-4">
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <label
                   htmlFor="confirm-delete-repo"
-                  className="block text-xs font-medium text-neutral-700"
+                  className="block text-xs font-medium text-neutral-700 [overflow-wrap:anywhere]"
                 >
                   Confirm repository name (type{" "}
-                  <span className="font-mono font-semibold text-neutral-900">
+                  <span className="font-mono font-semibold text-neutral-900 [overflow-wrap:anywhere]">
                     {project?.repoName}
                   </span>
                   )
@@ -302,22 +312,26 @@ export default function ProjectDangerZone({
                 />
               </div>
 
-              <div className="flex justify-end gap-2.5">
+              <div className="flex flex-wrap justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={closeDeleteModal}
                   disabled={deleting}
-                  className="px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-100 rounded-lg transition-colors"
+                  className="px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-100 rounded-lg whitespace-nowrap transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!canConfirmDelete || deleting}
-                  className="px-4 py-2 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg inline-flex items-center gap-1.5 transition-colors"
+                  className="px-4 py-2 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg inline-grid place-items-center whitespace-nowrap shrink-0 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
                 >
-                  {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Permanently Delete
+                  <span className={`col-start-1 row-start-1 ${deleting ? "invisible" : ""}`}>
+                    Permanently Delete
+                  </span>
+                  {deleting && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin col-start-1 row-start-1" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </form>

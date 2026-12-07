@@ -11,18 +11,10 @@ import {
 import api from "../../api.js";
 import PreviewHealthBadge from "./PreviewHealthBadge.jsx";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
+import { formatCount, formatRelativeTimeSmart } from "../../lib/formatters.js";
 
 function formatRelativeTime(value) {
-  if (!value) return "Never";
-  const ts = new Date(value).getTime();
-  if (!Number.isFinite(ts)) return "Never";
-  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (sec < 60) return `${sec}s ago`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h ago`;
-  return new Date(value).toLocaleString();
+  return formatRelativeTimeSmart(value, "Never");
 }
 
 export default function PreviewHealthCard({
@@ -109,7 +101,7 @@ export default function PreviewHealthCard({
     >
       <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700">
+          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700 shrink-0">
             <HeartPulse className="w-4 h-4" />
           </div>
           <div>
@@ -135,12 +127,12 @@ export default function PreviewHealthCard({
             type="button"
             disabled={!isLive || checking || restarting}
             onClick={handleRunHealthCheck}
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-40 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-[transform,color,background-color,border-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
+            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 disabled:opacity-40 text-neutral-700 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,color,background-color,border-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
           >
             {checking ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             )}
             Run Health Check
           </button>
@@ -149,12 +141,12 @@ export default function PreviewHealthCard({
             type="button"
             disabled={!isLive || restarting || checking}
             onClick={handleRestartContainer}
-            className="px-3 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30"
+            className="px-3 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30"
           >
             {restarting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <RotateCw className="w-3.5 h-3.5" />
+              <RotateCw className="w-3.5 h-3.5 shrink-0" />
             )}
             Restart Container
           </button>
@@ -162,8 +154,8 @@ export default function PreviewHealthCard({
       </div>
 
       <div className="p-5 space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 border border-neutral-200 rounded-lg bg-neutral-50/50 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200/80 text-xs overflow-hidden">
-          <div className="p-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 border border-neutral-200 rounded-lg bg-neutral-200/80 gap-px text-xs overflow-hidden">
+          <div className="p-3.5 bg-neutral-50">
             <span className="text-[11px] font-medium text-neutral-500 block">
               Last Checked
             </span>
@@ -174,46 +166,41 @@ export default function PreviewHealthCard({
             </span>
           </div>
 
-          <div className="p-3.5">
+          <div className="p-3.5 bg-neutral-50">
             <span className="text-[11px] font-medium text-neutral-500 block">
               Response Latency
             </span>
             <span className="font-mono font-semibold text-neutral-900 mt-1 block tabular-nums">
               <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                {typeof preview.healthLatencyMs === "number" ? `${preview.healthLatencyMs} ms` : "—"}
+                {typeof preview.healthLatencyMs === "number"
+                  ? `${formatCount(preview.healthLatencyMs)} ms`
+                  : "—"}
               </SafeTextMorph>
             </span>
           </div>
 
-          <div className="p-3.5">
+          <div className="p-3.5 bg-neutral-50">
             <span className="text-[11px] font-medium text-neutral-500 block">
               Failure Streak
             </span>
             <span className="font-mono font-semibold text-neutral-900 mt-1 block tabular-nums">
               <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                {String(preview.consecutiveHealthFailures ?? 0)}
+                {formatCount(preview.consecutiveHealthFailures ?? 0, "0")}
               </SafeTextMorph>
             </span>
           </div>
 
-          <div className="p-3.5">
+          <div className="p-3.5 bg-neutral-50">
             <span className="text-[11px] font-medium text-neutral-500 block">
               Container Restarts
             </span>
             <span className="font-mono font-semibold text-neutral-900 mt-1 block tabular-nums">
               <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                {String(preview.restartCount ?? 0)}
+                {formatCount(preview.restartCount ?? 0, "0")}
               </SafeTextMorph>
             </span>
           </div>
         </div>
-
-        {preview.healthError && (
-          <div className="flex items-start gap-2.5 p-3 rounded-lg border border-red-200 bg-red-50/70 text-xs text-red-900">
-            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-            <span className="font-mono break-all">{preview.healthError}</span>
-          </div>
-        )}
 
         {checks.length > 0 ? (
           <div className="space-y-2">
@@ -226,18 +213,22 @@ export default function PreviewHealthCard({
                   key={chk.id || `${chk.checkedAt}-${idx}`}
                   className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs bg-white hover:bg-neutral-50/70 transition-colors duration-150"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     <PreviewHealthBadge healthStatus={chk.status} showUnknown compact />
                     {chk.httpStatus && (
-                      <span className="font-mono text-neutral-600">HTTP {chk.httpStatus}</span>
+                      <span className="font-mono text-neutral-600 shrink-0 tabular-nums">HTTP {chk.httpStatus}</span>
                     )}
                     {chk.errorMessage && (
-                      <span className="text-red-700 font-mono truncate">{chk.errorMessage}</span>
+                      <span title={chk.errorMessage} className="text-red-700 font-mono truncate">
+                        {chk.errorMessage}
+                      </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] font-mono text-neutral-500">
-                    {typeof chk.latencyMs === "number" && <span>{chk.latencyMs}ms</span>}
-                    <span>{formatRelativeTime(chk.checkedAt)}</span>
+                  <div className="flex items-center gap-3 text-[11px] font-mono text-neutral-500 shrink-0 tabular-nums">
+                    {typeof chk.latencyMs === "number" && (
+                      <span className="min-w-[6ch] text-right">{formatCount(chk.latencyMs)}ms</span>
+                    )}
+                    <span className="min-w-[8ch] text-right">{formatRelativeTime(chk.checkedAt)}</span>
                   </div>
                 </div>
               ))}
@@ -245,8 +236,15 @@ export default function PreviewHealthCard({
           </div>
         ) : (
           <div className="flex items-center gap-2 text-xs text-neutral-500">
-            <Activity className="w-3.5 h-3.5 text-neutral-400" />
+            <Activity className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
             <span>No periodic health probes recorded yet for this preview.</span>
+          </div>
+        )}
+
+        {preview.healthError && (
+          <div className="flex items-start gap-2.5 p-3 rounded-lg border border-red-200 bg-red-50/70 text-xs text-red-900">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <span className="font-mono [overflow-wrap:anywhere] min-w-0">{preview.healthError}</span>
           </div>
         )}
       </div>

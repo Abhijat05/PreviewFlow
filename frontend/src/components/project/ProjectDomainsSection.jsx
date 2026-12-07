@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Check,
   CheckCircle2,
@@ -31,6 +31,7 @@ export default function ProjectDomainsSection({
   const [domains, setDomains] = useState([]);
   const [aliases, setAliases] = useState([]);
   const [loading, setLoading] = useState(true);
+  const shouldReduceMotion = useReducedMotion();
 
   const [newDomain, setNewDomain] = useState("");
   const [newDomainPreviewId, setNewDomainPreviewId] = useState("");
@@ -304,6 +305,7 @@ export default function ProjectDomainsSection({
                   id="custom-domain-input"
                   aria-label="Custom domain"
                   type="text"
+                  maxLength={253}
                   value={newDomain}
                   onChange={(e) => setNewDomain(e.target.value)}
                   placeholder="preview.example.com"
@@ -314,7 +316,7 @@ export default function ProjectDomainsSection({
                 aria-label="Target preview"
                 value={newDomainPreviewId}
                 onChange={(e) => setNewDomainPreviewId(e.target.value)}
-                className="px-3 py-2 text-xs bg-white border border-neutral-200 rounded-lg text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
+                className="px-3 py-2 text-xs bg-white border border-neutral-200 rounded-lg text-neutral-800 max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
               >
                 <option value="">Latest active preview</option>
                 {previews.map((p) => (
@@ -326,7 +328,7 @@ export default function ProjectDomainsSection({
               <button
                 type="submit"
                 disabled={addingDomain || !newDomain.trim()}
-                className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
               >
                 {addingDomain ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 Add Domain
@@ -357,33 +359,44 @@ export default function ProjectDomainsSection({
             {domains.map((dom, idx) => (
               <motion.div
                 key={dom.id}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, delay: Math.min(idx * 0.03, 0.15) }}
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, transform: "translateY(4px)" }
+                }
+                animate={{ opacity: 1, transform: "translateY(0px)" }}
+                transition={{
+                  duration: shouldReduceMotion ? 0.1 : 0.18,
+                  delay: shouldReduceMotion ? 0 : Math.min(idx * 0.03, 0.15),
+                  ease: [0.23, 1, 0.32, 1]
+                }}
                 className="p-5 space-y-3 hover:bg-neutral-50/50 transition-colors"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-sm font-mono font-semibold text-neutral-950 truncate">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span
+                      title={dom.domain}
+                      className="text-sm font-mono font-semibold text-neutral-950 truncate"
+                    >
                       {dom.domain}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider shrink-0 whitespace-nowrap ${
                         DOMAIN_STATUS_STYLES[dom.status] || DOMAIN_STATUS_STYLES.PENDING
                       }`}
                     >
-                      {dom.status === "VERIFIED" && <CheckCircle2 className="w-2.5 h-2.5" />}
+                      {dom.status === "VERIFIED" && <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />}
                       {dom.status}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 max-w-full">
                     <select
                       aria-label={`Target preview for ${dom.domain}`}
                       value={dom.targetPreviewId || ""}
                       disabled={!canManageDomains || busyId === dom.id}
                       onChange={(e) => handleDomainPreviewChange(dom.id, e.target.value)}
-                      className="px-2.5 py-1.5 text-xs bg-white border border-neutral-200 rounded-md text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
+                      className="px-2.5 py-1.5 text-xs bg-white border border-neutral-200 rounded-md text-neutral-800 max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
                     >
                       <option value="">Latest active preview</option>
                       {previews.map((p) => (
@@ -426,7 +439,10 @@ export default function ProjectDomainsSection({
                 {dom.setup && dom.status !== "VERIFIED" && (
                   <div className="p-3 rounded-lg bg-neutral-50 border border-neutral-200 text-xs space-y-1.5 font-mono text-neutral-700">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 truncate">
+                      <div
+                        title={`${dom.setup.txtRecordName} → ${dom.setup.txtRecordValue}`}
+                        className="min-w-0 truncate"
+                      >
                         <span className="font-semibold text-neutral-900">TXT:</span>{" "}
                         {dom.setup.txtRecordName} <span className="text-neutral-400">→</span>{" "}
                         <span className="text-neutral-950">{dom.setup.txtRecordValue}</span>
@@ -445,7 +461,10 @@ export default function ProjectDomainsSection({
                       </button>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 truncate">
+                      <div
+                        title={`${dom.setup.cnameRecordName} → ${dom.setup.cnameRecordValue}`}
+                        className="min-w-0 truncate"
+                      >
                         <span className="font-semibold text-neutral-900">CNAME:</span>{" "}
                         {dom.setup.cnameRecordName} <span className="text-neutral-400">→</span>{" "}
                         <span className="text-neutral-950">{dom.setup.cnameRecordValue}</span>
@@ -503,6 +522,7 @@ export default function ProjectDomainsSection({
               <input
                 aria-label="Alias slug"
                 type="text"
+                maxLength={48}
                 value={newSlug}
                 onChange={(e) => setNewSlug(e.target.value)}
                 placeholder="staging"
@@ -511,6 +531,7 @@ export default function ProjectDomainsSection({
               <input
                 aria-label="Tracked branch"
                 type="text"
+                maxLength={120}
                 value={newAliasBranch}
                 onChange={(e) => setNewAliasBranch(e.target.value)}
                 placeholder="Optional branch (e.g. main)"
@@ -520,7 +541,7 @@ export default function ProjectDomainsSection({
                 aria-label="Alias target preview"
                 value={newAliasPreviewId}
                 onChange={(e) => setNewAliasPreviewId(e.target.value)}
-                className="px-3 py-2 text-xs bg-white border border-neutral-200 rounded-lg text-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
+                className="px-3 py-2 text-xs bg-white border border-neutral-200 rounded-lg text-neutral-800 max-w-full min-w-0 focus:outline-none focus:ring-2 focus:ring-neutral-900/10"
               >
                 <option value="">Auto-resolve preview</option>
                 {previews.map((p) => (
@@ -532,7 +553,7 @@ export default function ProjectDomainsSection({
               <button
                 type="submit"
                 disabled={addingAlias || !newSlug.trim()}
-                className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-lg inline-flex items-center justify-center gap-1.5 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
               >
                 {addingAlias ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 Create Alias
@@ -556,13 +577,13 @@ export default function ProjectDomainsSection({
                 key={alias.id}
                 className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-neutral-50/50 transition-colors"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 font-mono text-xs font-semibold text-neutral-900">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="px-2 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 font-mono text-xs font-semibold text-neutral-900 max-w-full [overflow-wrap:anywhere]">
                       {alias.slug}
                     </span>
                     {alias.branch && (
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 font-mono text-[10px] text-indigo-700">
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 font-mono text-[10px] text-indigo-700 max-w-full [overflow-wrap:anywhere]">
                         branch:{alias.branch}
                       </span>
                     )}
@@ -572,21 +593,21 @@ export default function ProjectDomainsSection({
                       href={alias.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-mono text-neutral-600 hover:text-neutral-950"
+                      className="inline-flex items-center gap-1 text-xs font-mono text-neutral-600 hover:text-neutral-950 max-w-full min-w-0 [overflow-wrap:anywhere]"
                     >
-                      {alias.url}
-                      <ExternalLink className="w-3 h-3" />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{alias.url}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
                     </a>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 max-w-full">
                   <select
                     aria-label={`Promote preview for ${alias.slug}`}
                     value={alias.targetPreviewId || ""}
                     disabled={!canManageAliases || busyId === alias.id}
                     onChange={(e) => handlePromoteAlias(alias.id, e.target.value)}
-                    className="px-2.5 py-1.5 text-xs bg-white border border-neutral-200 rounded-md text-neutral-800"
+                    className="px-2.5 py-1.5 text-xs bg-white border border-neutral-200 rounded-md text-neutral-800 max-w-full min-w-0"
                   >
                     <option value="">Unassigned</option>
                     {previews.map((p) => (

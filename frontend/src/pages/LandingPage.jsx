@@ -84,7 +84,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 font-sans selection:bg-neutral-950 selection:text-white relative overflow-x-clip">
+    <div className="min-h-svh bg-white text-neutral-900 font-sans selection:bg-neutral-950 selection:text-white relative overflow-x-clip">
       <Navbar />
 
       <main className="relative flex flex-col items-center w-full">
@@ -114,9 +114,9 @@ export default function LandingPage() {
             >
               <span className="flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
               <span>Auto-detects</span>
-              <SafeTextMorph className="font-semibold text-neutral-950">
-                {DETECTED_RUNTIMES[runtimeIndex]}
-              </SafeTextMorph>
+              <span className="pf-reserve font-semibold text-neutral-950" data-reserve="Dockerfiles">
+                <SafeTextMorph>{DETECTED_RUNTIMES[runtimeIndex]}</SafeTextMorph>
+              </span>
               <ArrowRight
                 size={12}
                 className="text-neutral-500 group-hover:translate-x-0.5 transition-transform"
@@ -140,7 +140,7 @@ export default function LandingPage() {
               <button
                 type="button"
                 onClick={handlePrimaryAction}
-                className="h-12 px-7 rounded-full bg-neutral-950 text-white font-medium text-sm hover:bg-neutral-800 transition-all flex items-center gap-2 shadow-lg hover:shadow-xl hover:-translate-y-0.5 active:scale-[0.98]"
+                className="h-12 px-7 rounded-full bg-neutral-950 text-white font-medium text-sm hover:bg-neutral-800 transition-[transform,background-color,box-shadow] duration-150 [transition-timing-function:var(--ease-out)] flex items-center gap-2 shadow-lg hover:shadow-xl hover:-translate-y-0.5 active:scale-[0.97] motion-reduce:hover:translate-y-0"
               >
                 {isLoggedIn ? <Layout size={17} /> : <Github size={17} />}
                 {isLoggedIn ? "Open Dashboard" : "Connect GitHub Repo"}
@@ -148,7 +148,7 @@ export default function LandingPage() {
               <button
                 type="button"
                 onClick={() => setShowDocsModal(true)}
-                className="h-12 px-7 rounded-full bg-white text-neutral-800 border border-neutral-200 font-medium text-sm hover:bg-neutral-50 hover:border-neutral-300 transition-all flex items-center gap-2 shadow-xs"
+                className="h-12 px-7 rounded-full bg-white text-neutral-800 border border-neutral-200 font-medium text-sm hover:bg-neutral-50 hover:border-neutral-300 transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] flex items-center gap-2 shadow-xs"
               >
                 <BookOpen size={16} />
                 Read the Quickstart
@@ -228,14 +228,14 @@ export default function LandingPage() {
               <button
                 type="button"
                 onClick={handlePrimaryAction}
-                className="px-7 py-3.5 bg-white text-neutral-950 rounded-full font-semibold text-sm hover:bg-neutral-200 transition-all shadow-lg active:scale-[0.98]"
+                className="px-7 py-3.5 bg-white text-neutral-950 rounded-full font-semibold text-sm hover:bg-neutral-200 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] shadow-lg active:scale-[0.97]"
               >
                 {isLoggedIn ? "Open Dashboard" : "Connect GitHub Repo"}
               </button>
               <button
                 type="button"
                 onClick={() => setShowContactModal(true)}
-                className="px-7 py-3.5 bg-transparent border border-white/25 text-white rounded-full font-semibold text-sm hover:bg-white/10 transition-all flex items-center gap-2"
+                className="px-7 py-3.5 bg-transparent border border-white/25 text-white rounded-full font-semibold text-sm hover:bg-white/10 transition-[transform,background-color] duration-150 active:scale-[0.97] flex items-center gap-2"
               >
                 <Mail size={16} />
                 Contact Sales
@@ -250,14 +250,14 @@ export default function LandingPage() {
       {/* --- QUICKSTART / DOCS MODAL --- */}
       {showDocsModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm pf-backdrop-enter"
           onClick={() => setShowDocsModal(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="quickstart-modal-title"
-            className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-neutral-200 relative animate-in zoom-in-95 duration-200"
+            className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto overscroll-contain p-6 shadow-2xl border border-neutral-200 relative pf-modal-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -270,7 +270,7 @@ export default function LandingPage() {
             </button>
             <div
               id="quickstart-modal-title"
-              className="flex items-center gap-2 text-neutral-950 mb-2 font-bold text-lg"
+              className="flex items-center gap-2 text-neutral-950 mb-2 pr-8 font-bold text-lg"
             >
               <BookOpen size={20} />
               Quickstart Guide
@@ -324,7 +324,7 @@ export default function LandingPage() {
                   setShowDocsModal(false);
                   handlePrimaryAction();
                 }}
-                className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-semibold rounded-full hover:bg-neutral-800 transition-all flex items-center gap-1.5 shadow-sm"
+                className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-semibold rounded-full hover:bg-neutral-800 transition-[transform,background-color] duration-150 active:scale-[0.97] flex items-center gap-1.5 shadow-sm"
               >
                 <Github size={14} />
                 {isLoggedIn ? "Open Dashboard" : "Connect GitHub Repo"}
@@ -344,14 +344,14 @@ export default function LandingPage() {
       {/* --- CONTACT SALES / ENTERPRISE MODAL --- */}
       {showContactModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm pf-backdrop-enter"
           onClick={() => setShowContactModal(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="contact-modal-title"
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-neutral-200 relative animate-in zoom-in-95 duration-200"
+            className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto overscroll-contain p-6 shadow-2xl border border-neutral-200 relative pf-modal-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -364,7 +364,7 @@ export default function LandingPage() {
             </button>
             <div
               id="contact-modal-title"
-              className="flex items-center gap-2 text-neutral-950 mb-2 font-bold text-lg"
+              className="flex items-center gap-2 text-neutral-950 mb-2 pr-8 font-bold text-lg"
             >
               <Mail size={20} />
               Talk to Our Team
@@ -401,16 +401,16 @@ export default function LandingPage() {
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-between">
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                 <a
                   href="mailto:sales@previewflow.app?subject=PreviewFlow Enterprise Inquiry"
-                  className="text-xs text-blue-600 hover:underline"
+                  className="text-xs text-blue-600 hover:underline min-w-0 [overflow-wrap:anywhere]"
                 >
                   sales@previewflow.app
                 </a>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-semibold rounded-full hover:bg-neutral-800 transition-all shadow-sm"
+                  className="px-5 py-2.5 bg-neutral-950 text-white text-xs font-semibold rounded-full hover:bg-neutral-800 whitespace-nowrap shrink-0 transition-[transform,background-color] duration-150 active:scale-[0.97] shadow-sm"
                 >
                   Send Inquiry
                 </button>

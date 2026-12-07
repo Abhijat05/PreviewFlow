@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Loader2, MessageSquarePlus, Tag, Trash2 } from "lucide-react";
 import api from "../../api.js";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
+import { formatRelativeTimeSmart } from "../../lib/formatters.js";
 
 const TAG_OPTIONS = [
   { value: "NOTE", label: "Note", cls: "bg-neutral-100 text-neutral-700 border-neutral-200" },
@@ -12,15 +13,7 @@ const TAG_OPTIONS = [
 ];
 
 function formatRelativeOrShortDate(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const diffMin = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return date.toLocaleDateString();
+  return formatRelativeTimeSmart(value, "");
 }
 
 export default function PreviewAnnotationsCard({
@@ -144,7 +137,7 @@ export default function PreviewAnnotationsCard({
                         transition={
                           shouldReduceMotion
                             ? { duration: 0 }
-                            : { type: "spring", duration: 0.35, bounce: 0 }
+                            : { type: "spring", duration: 0.22, bounce: 0 }
                         }
                         className="absolute inset-0 bg-neutral-900 rounded-md shadow-2xs"
                       />
@@ -185,10 +178,14 @@ export default function PreviewAnnotationsCard({
             <button
               type="submit"
               disabled={!body.trim() || submitting}
-              className="px-4 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-lg inline-flex items-center justify-center gap-1.5 transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 shrink-0 self-end sm:self-stretch"
+              className="px-4 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-lg inline-grid place-items-center transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 shrink-0 self-end sm:self-stretch"
             >
-              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Add Annotation
+              <span className={`col-start-1 row-start-1 inline-flex items-center gap-1.5 ${submitting ? "invisible" : ""}`}>
+                Add Annotation
+              </span>
+              {submitting && (
+                <Loader2 className="w-3.5 h-3.5 animate-spin col-start-1 row-start-1" aria-hidden="true" />
+              )}
             </button>
           </div>
         </form>
@@ -204,25 +201,25 @@ export default function PreviewAnnotationsCard({
               return (
                 <motion.li
                   key={ann.id}
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(6px)" }}
+                  animate={{ opacity: 1, transform: "translateY(0px)" }}
+                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                   className="p-3.5 bg-white hover:bg-neutral-50/70 transition-colors duration-150 flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-medium ${tagMeta.cls}`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-medium shrink-0 whitespace-nowrap ${tagMeta.cls}`}
                       >
-                        <Tag className="w-2.5 h-2.5" />
+                        <Tag className="w-2.5 h-2.5 shrink-0" />
                         {tagMeta.label}
                       </span>
                       {ann.buildNumber && (
-                        <span className="px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200 font-mono text-neutral-700">
+                        <span className="px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200 font-mono text-neutral-700 shrink-0 tabular-nums">
                           Build #{ann.buildNumber}
                         </span>
                       )}
-                      <span className="font-medium text-neutral-800">{ann.authorName || "Owner"}</span>
+                      <span className="font-medium text-neutral-800">{(ann.authorName || "").trim() || "Owner"}</span>
                       <span className="font-mono text-neutral-400">
                         {formatRelativeOrShortDate(ann.createdAt)}
                       </span>

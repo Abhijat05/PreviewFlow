@@ -33,7 +33,7 @@ export default function DashboardCommandPalette({
     return () => clearTimeout(timer);
   }, [isOpen]);
 
-  const items = useMemo(() => {
+  const result = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = [];
 
@@ -72,14 +72,14 @@ export default function DashboardCommandPalette({
     }
 
     for (const proj of projects) {
-      const repoLabel = `${proj.repoOwner}/${proj.repoName}`;
-      const title = proj.name || proj.repoName;
+      const repoLabel = proj.repoOwner && proj.repoName ? `${proj.repoOwner}/${proj.repoName}` : (proj.repoName || proj.repoOwner || "");
+      const title = proj.name || proj.repoName || "Untitled Project";
       if (!q || title.toLowerCase().includes(q) || repoLabel.toLowerCase().includes(q)) {
         list.push({
           id: `proj-${proj.id}`,
           group: "Projects",
           label: title,
-          meta: `${repoLabel}${proj.framework ? ` · ${proj.framework}` : ""}`,
+          meta: [repoLabel, proj.framework].filter(Boolean).join(" · "),
           icon: FolderGit2,
           run: () => onSelectProject?.(proj.id, "builds"),
         });
@@ -95,7 +95,7 @@ export default function DashboardCommandPalette({
 
       for (const pre of proj.previews || []) {
         if (pre.status === "deleted") continue;
-        const prLabel = `PR #${pre.prNumber}`;
+        const prLabel = `PR #${pre.prNumber ?? "—"}`;
         if (
           !q ||
           prLabel.toLowerCase().includes(q) ||
@@ -114,7 +114,7 @@ export default function DashboardCommandPalette({
       }
     }
 
-    return list.slice(0, 12);
+    return { visible: list.slice(0, 12), totalCount: list.length };
   }, [
     query,
     projects,
@@ -124,6 +124,8 @@ export default function DashboardCommandPalette({
     onSelectProject,
     onOpenLogs,
   ]);
+
+  const { visible: items, totalCount } = result;
 
   useEffect(() => {
     setActiveIndex(0);
@@ -157,21 +159,24 @@ export default function DashboardCommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-neutral-950/35 backdrop-blur-[2px] animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[14vh] px-4 bg-neutral-950/35 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="w-full max-w-lg bg-white rounded-2xl border border-neutral-200 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
+        className="w-full max-w-lg bg-white rounded-2xl border border-neutral-200 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-neutral-200">
           <Search className="w-4 h-4 text-neutral-400 shrink-0" />
           <input
             ref={inputRef}
-            type="text"
+            type="search"
+            enterKeyHint="go"
+            autoCapitalize="none"
+            autoCorrect="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to project, #PR logs, or action..."
@@ -187,7 +192,7 @@ export default function DashboardCommandPalette({
           </button>
         </div>
 
-        <div className="max-h-80 overflow-y-auto py-2">
+        <div className="max-h-80 overflow-y-auto overscroll-contain py-2">
           {items.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-neutral-500">
               No matching projects, previews, or commands.
@@ -209,9 +214,9 @@ export default function DashboardCommandPalette({
                     isSelected ? "bg-neutral-100 text-neutral-950" : "text-neutral-700 hover:bg-neutral-50"
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`p-1.5 rounded-md border ${
+                      className={`p-1.5 rounded-md border shrink-0 ${
                         isSelected
                           ? "bg-white border-neutral-300 text-neutral-950"
                           : "bg-neutral-50 border-neutral-200 text-neutral-500"
@@ -219,14 +224,14 @@ export default function DashboardCommandPalette({
                     >
                       <Icon className="w-3.5 h-3.5" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold truncate">{item.label}</p>
-                      <p className="text-[11px] text-neutral-500 font-mono truncate">
+                    <div className="min-w-0 flex-1">
+                      <p title={item.label} className="text-xs font-semibold truncate">{item.label}</p>
+                      <p title={item.meta} className="text-[11px] text-neutral-500 font-mono truncate">
                         {item.meta}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono text-neutral-400 shrink-0">
+                  <span className="text-[10px] font-mono text-neutral-400 shrink-0 whitespace-nowrap">
                     {item.group}
                   </span>
                 </button>
@@ -235,8 +240,12 @@ export default function DashboardCommandPalette({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-neutral-100 bg-neutral-50 flex items-center justify-between text-[11px] text-neutral-500 font-mono">
-          <span>↑↓ navigate · ↵ select</span>
+        <div className="px-4 py-2 border-t border-neutral-100 bg-neutral-50 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 font-mono tabular-nums">
+          <span>
+            {totalCount > items.length
+              ? `Showing first ${items.length} of ${new Intl.NumberFormat("en-US").format(totalCount)} matches`
+              : "↑↓ navigate · ↵ select"}
+          </span>
           <span>esc close</span>
         </div>
       </div>

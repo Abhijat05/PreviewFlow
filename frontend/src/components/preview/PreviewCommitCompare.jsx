@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import api from "../../api.js";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
+import { formatCount, middleTruncate, pluralize } from "../../lib/formatters.js";
 
 function formatFileStatusBadge(status) {
   switch (status) {
@@ -91,11 +92,11 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
       className="bg-white border border-neutral-200 rounded-xl shadow-xs overflow-hidden"
     >
       <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 bg-white border border-neutral-200 rounded-lg text-neutral-700 shrink-0">
             <GitCompare className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-neutral-950">
               Commit & Deployment Compare
             </h2>
@@ -110,10 +111,10 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
             href={comparison.htmlUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 transition-[transform,color,background-color,border-color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
+            className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-md inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-[transform,color,background-color,border-color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
           >
             <span>GitHub Diff</span>
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
           </a>
         )}
       </div>
@@ -169,12 +170,30 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
             </div>
           </div>
 
-          {loading ? (
-            <div className="py-6 flex items-center justify-center gap-2 text-xs text-neutral-500">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Loading comparison...
+          {loading && !comparison ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 border border-neutral-200 rounded-lg bg-neutral-50/50 divide-y md:divide-y-0 md:divide-x divide-neutral-200/80 overflow-hidden">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="p-3.5 space-y-2">
+                    <div className="h-3.5 w-20 bg-neutral-200 rounded animate-pulse" />
+                    <div className="h-4 w-16 bg-neutral-200/80 rounded animate-pulse" />
+                    <div className="h-3.5 w-28 bg-neutral-100 rounded animate-pulse" />
+                  </div>
+                ))}
+              </div>
+              <div className="border border-neutral-200 rounded-lg overflow-hidden">
+                <div className="px-3.5 py-2 bg-neutral-50 border-b border-neutral-200 h-8 animate-pulse" />
+                <div className="divide-y divide-neutral-100">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="px-3.5 py-2.5 flex justify-between">
+                      <div className="h-4 w-48 bg-neutral-100 rounded animate-pulse" />
+                      <div className="h-4 w-20 bg-neutral-100 rounded animate-pulse" />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-          ) : error ? (
+          ) : error && !comparison ? (
             <div className="p-4 border border-red-200 bg-red-50 rounded-lg flex items-center justify-between gap-3 text-xs text-red-900">
               <span>{error}</span>
               <button
@@ -186,7 +205,7 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
               </button>
             </div>
           ) : comparison && (
-            <div className="space-y-4">
+            <div className={`space-y-4 transition-opacity duration-150 ${loading ? "opacity-60 pointer-events-none" : ""}`}>
               {/* Side-by-side summary */}
               <div className="grid grid-cols-1 md:grid-cols-3 border border-neutral-200 rounded-lg bg-neutral-50/50 divide-y md:divide-y-0 md:divide-x divide-neutral-200/80 text-xs overflow-hidden">
                 <div className="p-3.5 space-y-1">
@@ -199,8 +218,11 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                       {String(data?.baseBuild?.commitSha || "").slice(0, 7)}
                     </SafeTextMorph>
                   </p>
-                  <p className="text-neutral-600 truncate tabular-nums">
-                    #{data?.baseBuild?.buildNumber} · {data?.baseBuild?.status} ·{" "}
+                  <p
+                    title={`#${data?.baseBuild?.buildNumber ?? "—"} · ${data?.baseBuild?.status || "—"}`}
+                    className="text-neutral-600 truncate tabular-nums"
+                  >
+                    #{data?.baseBuild?.buildNumber ?? "—"} · {data?.baseBuild?.status || "—"} ·{" "}
                     {data?.baseBuild?.durationSec !== null && data?.baseBuild?.durationSec !== undefined
                       ? `${data.baseBuild.durationSec}s`
                       : "—"}
@@ -214,11 +236,14 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                   <p className="font-mono font-semibold text-neutral-900 inline-flex items-center gap-1 tabular-nums">
                     <GitCommit className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                     <SafeTextMorph disabled={Boolean(shouldReduceMotion)}>
-                      {String(data?.headBuild?.commitSha || "").slice(0, 7)}
+                      {String(data?.headBuild?.commitSha || "").slice(0, 7) || "—"}
                     </SafeTextMorph>
                   </p>
-                  <p className="text-neutral-600 truncate tabular-nums">
-                    #{data?.headBuild?.buildNumber} · {data?.headBuild?.status} ·{" "}
+                  <p
+                    title={`#${data?.headBuild?.buildNumber ?? "—"} · ${data?.headBuild?.status || "—"}`}
+                    className="text-neutral-600 truncate tabular-nums"
+                  >
+                    #{data?.headBuild?.buildNumber ?? "—"} · {data?.headBuild?.status || "—"} ·{" "}
                     {data?.headBuild?.durationSec !== null && data?.headBuild?.durationSec !== undefined
                       ? `${data.headBuild.durationSec}s`
                       : "—"}
@@ -246,8 +271,13 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                     </SafeTextMorph>
                   </p>
                   <p className="text-neutral-600 font-mono tabular-nums">
-                    Log lines: {comparison.logLineDelta > 0 ? `+${comparison.logLineDelta}` : comparison.logLineDelta}
-                    {comparison.githubCompared ? ` · ${comparison.totalCommits} commits` : ""}
+                    Log lines:{" "}
+                    {comparison.logLineDelta != null
+                      ? `${comparison.logLineDelta > 0 ? "+" : ""}${formatCount(comparison.logLineDelta, "0")}`
+                      : "—"}
+                    {comparison.githubCompared
+                      ? ` · ${formatCount(comparison.totalCommits ?? 0, "0")} ${pluralize(comparison.totalCommits ?? 0, "commit")}`
+                      : ""}
                   </p>
                 </div>
               </div>
@@ -255,14 +285,14 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
               {comparison.warning && (
                 <div className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5">
                   <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>{comparison.warning}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{comparison.warning}</span>
                 </div>
               )}
 
               {Array.isArray(comparison.files) && comparison.files.length > 0 && (
                 <div className="border border-neutral-200 rounded-lg overflow-hidden">
                   <div className="px-3.5 py-2 bg-neutral-50 border-b border-neutral-200 text-xs font-medium text-neutral-700 tabular-nums">
-                    Changed Files ({comparison.files.length})
+                    Changed Files ({formatCount(comparison.files.length, "0")})
                   </div>
                   <ul className="divide-y divide-neutral-100 max-h-60 overflow-y-auto overscroll-contain">
                     {comparison.files.map((file) => (
@@ -270,18 +300,20 @@ export default function PreviewCommitCompare({ previewId, builds = [] }) {
                         key={file.filename}
                         className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs bg-white hover:bg-neutral-50/70 transition-colors duration-150"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
                           <FileCode2 className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                          <span className="font-mono text-neutral-800 truncate">{file.filename}</span>
+                          <span title={file.filename} className="font-mono text-neutral-800 truncate">
+                            {middleTruncate(file.filename, 56)}
+                          </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
                           <span
-                            className={`px-1.5 py-0.5 rounded border text-[10px] uppercase ${formatFileStatusBadge(file.status)}`}
+                            className={`px-1.5 py-0.5 rounded border text-[10px] uppercase shrink-0 whitespace-nowrap ${formatFileStatusBadge(file.status)}`}
                           >
-                            {file.status}
+                            {file.status || "modified"}
                           </span>
-                          <span className="text-emerald-700">+{file.additions}</span>
-                          <span className="text-red-700">-{file.deletions}</span>
+                          <span className="text-emerald-700">+{formatCount(file.additions ?? 0, "0")}</span>
+                          <span className="text-red-700">-{formatCount(file.deletions ?? 0, "0")}</span>
                         </div>
                       </li>
                     ))}

@@ -126,7 +126,7 @@ export default function QuickCreateProjectDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div
-        className="fixed inset-0 bg-neutral-900/25 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-neutral-900/25 backdrop-blur-[1px] pf-backdrop-enter"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -134,7 +134,7 @@ export default function QuickCreateProjectDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Create Project"
-        className="relative z-10 w-full max-w-lg bg-white h-full border-l border-neutral-200 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
+        className="relative z-10 w-full max-w-lg bg-white h-dvh pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] border-l border-neutral-200 shadow-2xl flex flex-col pf-drawer-enter"
       >
         <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
           <div>
@@ -146,10 +146,10 @@ export default function QuickCreateProjectDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors"
+            className="p-1.5 text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 rounded-lg transition-colors shrink-0"
             aria-label="Close drawer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 shrink-0" />
           </button>
         </div>
 
@@ -157,7 +157,10 @@ export default function QuickCreateProjectDrawer({
           <div className="relative">
             <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              type="text"
+              type="search"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search repositories..."
@@ -165,7 +168,7 @@ export default function QuickCreateProjectDrawer({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <label htmlFor="framework-preset" className="text-xs font-medium text-neutral-600 shrink-0">
               Framework preset
             </label>
@@ -173,7 +176,7 @@ export default function QuickCreateProjectDrawer({
               id="framework-preset"
               value={selectedFramework}
               onChange={(e) => setSelectedFramework(e.target.value)}
-              className="text-xs bg-white border border-neutral-200 rounded-md px-2.5 py-1.5 text-neutral-800 focus:outline-none focus:border-neutral-400"
+              className="text-xs bg-white border border-neutral-200 rounded-md px-2.5 py-1.5 text-neutral-800 max-w-full min-w-0 focus:outline-none focus:border-neutral-400"
             >
               {FRAMEWORK_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -184,14 +187,14 @@ export default function QuickCreateProjectDrawer({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-2.5">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-6 space-y-2.5">
           {loading ? (
             <div className="space-y-2.5">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="p-3.5 border border-neutral-200 rounded-lg flex justify-between items-center">
                   <div className="space-y-2">
-                    <div className="h-3.5 w-40 bg-neutral-200 rounded animate-pulse" />
-                    <div className="h-3 w-20 bg-neutral-100 rounded animate-pulse" />
+                    <div className="h-5 w-44 bg-neutral-200 rounded animate-pulse" />
+                    <div className="h-4 w-24 bg-neutral-100 rounded animate-pulse" />
                   </div>
                   <div className="h-8 w-20 bg-neutral-100 rounded animate-pulse" />
                 </div>
@@ -228,9 +231,9 @@ export default function QuickCreateProjectDrawer({
                   key={fullName}
                   className="p-3.5 border border-neutral-200 rounded-lg hover:border-neutral-300 transition-colors flex items-center justify-between gap-3 bg-white"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-neutral-900 truncate">{fullName}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span title={fullName} className="text-sm font-medium text-neutral-900 truncate">{fullName}</span>
                       {repo.isPrivate && <Lock className="w-3 h-3 text-neutral-400 shrink-0" />}
                     </div>
                     {repo.language && (
@@ -239,20 +242,20 @@ export default function QuickCreateProjectDrawer({
                   </div>
 
                   {isConnected ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Connected
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 whitespace-nowrap">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Connected
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => handleConnect(repo)}
                       disabled={isBusy || connectingFullName !== null}
-                      className="px-3 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors shrink-0"
+                      className="px-3 py-1.5 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
                     >
                       {isBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                       ) : (
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
                       )}
                       Connect
                     </button>
@@ -263,7 +266,7 @@ export default function QuickCreateProjectDrawer({
           )}
         </div>
 
-        <div className="px-6 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-between text-xs text-neutral-500">
+        <div className="px-6 py-3.5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
           <span>Need quota details or troubleshooting?</span>
           <button
             type="button"
@@ -271,9 +274,9 @@ export default function QuickCreateProjectDrawer({
               onClose();
               navigate("/connect");
             }}
-            className="font-medium text-neutral-800 hover:text-black inline-flex items-center gap-1"
+            className="font-medium text-neutral-800 hover:text-black inline-flex items-center gap-1 whitespace-nowrap shrink-0"
           >
-            Full import page <ExternalLink className="w-3 h-3" />
+            Full import page <ExternalLink className="w-3 h-3 shrink-0" />
           </button>
         </div>
       </div>

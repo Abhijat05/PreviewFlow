@@ -68,8 +68,8 @@ export default function PlanChangeModal({ isOpen, onClose, currentTier, onPlanCh
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm pf-backdrop-enter">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] pf-modal-enter">
         
         {/* HEADER */}
         <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
@@ -82,7 +82,7 @@ export default function PlanChangeModal({ isOpen, onClose, currentTier, onPlanCh
         </div>
 
         {/* CONTENT */}
-        <div className="p-6 overflow-y-auto custom-scrollbar">
+        <div className="p-6 overflow-y-auto overscroll-contain custom-scrollbar">
           
           {step === 'SELECT' ? (
             <div className="space-y-4">
@@ -95,7 +95,7 @@ export default function PlanChangeModal({ isOpen, onClose, currentTier, onPlanCh
                     <div 
                       key={tier.id}
                       onClick={() => !isCurrent && setSelectedTier(tier.id)}
-                      className={`relative p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col h-full
+                      className={`relative p-4 rounded-xl border-2 transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer flex flex-col h-full
                         ${isCurrent ? 'border-gray-200 bg-gray-50 opacity-60 cursor-default' : 
                           isSelected ? 'border-black bg-gray-50 shadow-md' : 'border-gray-100 hover:border-gray-300 hover:shadow-sm'}
                       `}
@@ -123,7 +123,7 @@ export default function PlanChangeModal({ isOpen, onClose, currentTier, onPlanCh
             // CONFIRMATION STEP
             <div className="space-y-6">
               <div className="bg-red-50 border border-red-100 rounded-xl p-4 flex gap-4">
-                <div className="p-2 bg-red-100 rounded-full h-fit text-red-600">
+                <div className="p-2 bg-red-100 rounded-full h-fit text-red-600 shrink-0">
                   <AlertTriangle size={24} />
                 </div>
                 <div>
@@ -140,23 +140,23 @@ export default function PlanChangeModal({ isOpen, onClose, currentTier, onPlanCh
                   <span>ITEM TO DELETE</span>
                   <span>TYPE</span>
                 </div>
-                <div className="max-h-[200px] overflow-y-auto divide-y divide-gray-100 p-2">
+                <div className="max-h-[200px] overflow-y-auto overscroll-contain divide-y divide-gray-100 p-2">
                   {cleanupData?.projects?.map(p => (
-                    <div key={p.id} className="flex items-center justify-between p-2">
-                      <div className="flex items-center gap-3">
-                        <Box size={16} className="text-gray-400" />
-                        <span className="text-sm font-medium text-gray-700">{p.repoOwner}/{p.repoName}</span>
+                    <div key={p.id} className="flex items-center justify-between gap-3 p-2">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <Box size={16} className="text-gray-400 shrink-0" />
+                        <span className="text-sm font-medium text-gray-700 min-w-0 [overflow-wrap:anywhere]">{p.repoOwner}/{p.repoName}</span>
                       </div>
-                      <span className="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold">PROJECT</span>
+                      <span className="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold shrink-0 whitespace-nowrap">PROJECT</span>
                     </div>
                   ))}
                   {cleanupData?.previews?.map(p => (
-                    <div key={p.id} className="flex items-center justify-between p-2">
-                      <div className="flex items-center gap-3">
-                        <Box size={16} className="text-gray-400" />
-                        <span className="text-sm text-gray-600">Preview PR #{p.prNumber}</span>
+                    <div key={p.id} className="flex items-center justify-between gap-3 p-2">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <Box size={16} className="text-gray-400 shrink-0" />
+                        <span className="text-sm text-gray-600 tabular-nums truncate">Preview PR #{p.prNumber ?? "—"}</span>
                       </div>
-                      <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-bold">PREVIEW</span>
+                      <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-bold shrink-0 whitespace-nowrap">PREVIEW</span>
                     </div>
                   ))}
                 </div>
@@ -166,28 +166,30 @@ export default function PlanChangeModal({ isOpen, onClose, currentTier, onPlanCh
         </div>
 
         {/* FOOTER */}
-        <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+        <div className="px-6 py-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] bg-gray-50 border-t border-gray-100 flex flex-wrap justify-end gap-3">
           {step === 'SELECT' ? (
             <>
-              <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-black transition-colors">Cancel</button>
-              <button 
+              <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-black transition-colors whitespace-nowrap">Cancel</button>
+              <button
+                type="button"
                 onClick={() => handleChangePlan(false)}
                 disabled={loading || selectedTier === effectiveTier}
-                className="bg-black text-white px-6 py-2 rounded-full text-sm font-semibold hover:bg-gray-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                className="bg-black text-white px-6 py-2 rounded-full text-sm font-semibold hover:bg-gray-800 transition-[transform,background-color,opacity] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <Shield size={16} />}
+                {loading ? <Loader2 size={16} className="animate-spin shrink-0" /> : <Shield size={16} className="shrink-0" />}
                 Update Plan
               </button>
             </>
           ) : (
             <>
-              <button onClick={() => setStep('SELECT')} className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-black">Back</button>
-              <button 
+              <button type="button" onClick={() => setStep('SELECT')} className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-black whitespace-nowrap">Back</button>
+              <button
+                type="button"
                 onClick={() => handleChangePlan(true)} // Confirm cleanup
                 disabled={loading}
-                className="bg-red-600 text-white px-6 py-2 rounded-full text-sm font-semibold hover:bg-red-700 transition-all shadow-md active:scale-95 flex items-center gap-2"
+                className="bg-red-600 text-white px-6 py-2 rounded-full text-sm font-semibold hover:bg-red-700 transition-[transform,background-color,box-shadow] duration-150 [transition-timing-function:var(--ease-out)] shadow-md enabled:active:scale-[0.97] flex items-center gap-2 whitespace-nowrap shrink-0"
               >
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                {loading ? <Loader2 size={16} className="animate-spin shrink-0" /> : <Trash2 size={16} className="shrink-0" />}
                 Confirm Downgrade
               </button>
             </>

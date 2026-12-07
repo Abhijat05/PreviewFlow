@@ -71,23 +71,23 @@ export default function Navbar() {
   return (
     <nav
       aria-label="Main navigation"
-      className={`fixed top-0 z-50 w-full transition-all duration-300 ${
+      className={`fixed top-0 z-50 w-full pt-[env(safe-area-inset-top,0px)] transition-[background-color,border-color,box-shadow] duration-200 [transition-timing-function:var(--ease-out)] ${
         isScrolled || mobileMenuOpen
           ? "bg-white/90 backdrop-blur-xl border-b border-neutral-200/80 shadow-xs supports-[backdrop-filter]:bg-white/75"
           : "bg-transparent border-b border-transparent"
       }`}
     >
-      <div className="max-w-6xl mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
+      <div className="max-w-6xl mx-auto px-[max(1.5rem,env(safe-area-inset-left,0px))] sm:px-10 h-16 flex items-center justify-between">
         <Link
           to="/"
           onClick={handleLogoClick}
           aria-label="PreviewFlow homepage"
           className="flex items-center gap-2.5 font-bold text-lg tracking-tight text-neutral-950 select-none group focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 rounded-lg"
         >
-          <div className="p-1.5 bg-neutral-950 text-white rounded-lg shadow-xs group-hover:bg-neutral-800 transition-colors">
+          <div className="p-1.5 bg-neutral-950 text-white rounded-lg shadow-xs group-hover:bg-neutral-800 transition-colors shrink-0">
             <Layout size={16} strokeWidth={2.5} />
           </div>
-          <span>PreviewFlow</span>
+          <span className="whitespace-nowrap">PreviewFlow</span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -110,7 +110,7 @@ export default function Navbar() {
             to="/pricing"
             className={`text-sm font-medium transition-colors ${
               location.pathname === "/pricing"
-                ? "text-neutral-950 font-semibold"
+                ? "text-neutral-950"
                 : "text-neutral-600 hover:text-neutral-950"
             }`}
           >
@@ -123,7 +123,7 @@ export default function Navbar() {
           <button
             type="button"
             onClick={handleAuthAction}
-            className="hidden sm:inline-flex items-center gap-2 text-sm font-medium px-5 py-2 bg-neutral-950 text-white rounded-full hover:bg-neutral-800 transition-all shadow-xs active:scale-[0.98]"
+            className="hidden sm:inline-flex items-center gap-2 text-sm font-medium px-5 py-2 bg-neutral-950 text-white rounded-full hover:bg-neutral-800 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] shadow-xs active:scale-[0.97] whitespace-nowrap shrink-0"
           >
             {isLoggedIn ? "Open Dashboard" : "Log In"}
           </button>
@@ -142,7 +142,7 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="sm:hidden border-b border-neutral-200 bg-white/95 backdrop-blur-xl px-6 pt-3 pb-6 animate-in slide-in-from-top-2 duration-200 shadow-xl">
+        <div className="sm:hidden border-b border-neutral-200 bg-white/95 backdrop-blur-xl px-6 pt-3 pb-6 pf-modal-enter shadow-xl">
           <div className="flex flex-col gap-2">
             <a
               href="/#features"
@@ -165,7 +165,7 @@ export default function Navbar() {
               onClick={() => setMobileMenuOpen(false)}
               className={`px-3 py-2.5 rounded-lg text-sm font-medium flex items-center justify-between ${
                 location.pathname === "/pricing"
-                  ? "bg-neutral-100 text-neutral-950 font-semibold"
+                  ? "bg-neutral-100 text-neutral-950"
                   : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950"
               }`}
             >
@@ -181,7 +181,7 @@ export default function Navbar() {
                 setMobileMenuOpen(false);
                 handleAuthAction();
               }}
-              className="w-full py-3 bg-neutral-950 text-white text-sm font-medium rounded-full shadow-sm hover:bg-neutral-800 transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 bg-neutral-950 text-white text-sm font-medium rounded-full shadow-sm hover:bg-neutral-800 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97] flex items-center justify-center gap-2"
             >
               {isLoggedIn ? <Layout size={16} /> : <Github size={16} />}
               {isLoggedIn ? "Open Dashboard" : "Log In with GitHub"}

@@ -13,6 +13,7 @@ import {
   X
 } from "lucide-react";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
+import { formatDecimal } from "../../lib/formatters.js";
 
 const STAGES = [
   { key: "queued", label: "Queued", phase: "Verifying", icon: ShieldCheck },
@@ -22,7 +23,7 @@ const STAGES = [
   { key: "live", label: "Live", phase: "Opening", icon: GitPullRequest }
 ];
 
-const EASE_OUT_EXPO = [0.22, 1, 0.36, 1];
+const EASE_OUT_EXPO = [0.23, 1, 0.32, 1];
 
 function resolveActiveStepIndex(status, stage) {
   const s = String(status || "").toLowerCase();
@@ -57,8 +58,8 @@ function LiveDuration({ startTime, fallbackLessThanOne = false }) {
     return () => clearInterval(id);
   }, [startTime]);
 
-  if (!startTime) return fallbackLessThanOne ? <span>&lt;1s</span> : null;
-  return <span className="tabular-nums">{formatElapsed(elapsed)}</span>;
+  if (!startTime) return fallbackLessThanOne ? <span className="tabular-nums min-w-[6ch] text-right inline-block">&lt;1s</span> : null;
+  return <span className="tabular-nums min-w-[6ch] text-right inline-block">{formatElapsed(elapsed)}</span>;
 }
 
 function buildStageSubSteps({
@@ -342,9 +343,15 @@ export default function PreviewBuildProgress({
   const shouldReduceMotion = useReducedMotion();
 
   const totalDuration =
-    latestBuild?.durationSec !== null && latestBuild?.durationSec !== undefined
-      ? `${latestBuild.durationSec}s`
+    latestBuild?.durationSec !== null && latestBuild?.durationSec !== undefined && Number.isFinite(Number(latestBuild.durationSec))
+      ? `${formatDecimal(latestBuild.durationSec, 1)}s`
       : null;
+
+  const branchShaLabel = `${latestBuild?.branch || `pr-${preview?.prNumber ?? "—"}`}${
+    latestBuild?.commitSha || preview?.deployedCommitSha
+      ? ` · ${String(latestBuild?.commitSha || preview?.deployedCommitSha).slice(0, 7)}`
+      : ""
+  }`;
 
   return (
     <section
@@ -354,15 +361,18 @@ export default function PreviewBuildProgress({
       {/* Card Header */}
       <div className="px-5 py-3.5 border-b border-neutral-100 flex items-center justify-between gap-4">
         <div className="min-w-0 flex items-center gap-2.5">
-          <h2 className="text-[14px] font-semibold tracking-tight text-neutral-950 truncate">
+          <h2
+            title="Deployment Progress"
+            className="text-[14px] font-semibold tracking-tight text-neutral-950 truncate"
+          >
             Deployment Progress
           </h2>
           {(latestBuild?.branch || preview?.prNumber) && (
-            <span className="text-xs font-mono text-neutral-400 truncate hidden sm:inline">
-              {latestBuild?.branch || `pr-${preview.prNumber}`}
-              {latestBuild?.commitSha || preview?.deployedCommitSha
-                ? ` · ${String(latestBuild?.commitSha || preview?.deployedCommitSha).slice(0, 7)}`
-                : ""}
+            <span
+              title={branchShaLabel}
+              className="text-xs font-mono text-neutral-400 truncate hidden sm:inline-block max-w-[260px]"
+            >
+              {branchShaLabel}
             </span>
           )}
         </div>
@@ -474,7 +484,7 @@ export default function PreviewBuildProgress({
                     type="button"
                     onClick={() => toggleExpand(step.key)}
                     aria-expanded={isExpanded}
-                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 rounded-md cursor-pointer transition-transform duration-150 active:scale-[0.995]"
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30 rounded-md cursor-pointer transition-transform duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.98] motion-reduce:active:scale-100"
                   >
                     {/* Timeline Node */}
                     <span
@@ -485,9 +495,9 @@ export default function PreviewBuildProgress({
                     >
                       {isComplete ? (
                         <motion.span
-                          initial={shouldReduceMotion ? false : { scale: 0.78, opacity: 0.65 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ type: "spring", duration: 0.28, bounce: 0 }}
+                          initial={shouldReduceMotion ? { opacity: 0 } : { transform: "scale(0.92)", opacity: 0 }}
+                          animate={{ transform: "scale(1)", opacity: 1 }}
+                          transition={{ type: "spring", duration: shouldReduceMotion ? 0.12 : 0.24, bounce: 0 }}
                           className="w-[18px] h-[18px] rounded-full bg-blue-500 text-white flex items-center justify-center"
                         >
                           <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -522,6 +532,7 @@ export default function PreviewBuildProgress({
 
                     {/* Step Title */}
                     <span
+                      title={step.label}
                       className={`text-[13.5px] font-medium tracking-[-0.01em] truncate transition-colors ${
                         isPending
                           ? "text-neutral-400"
@@ -533,13 +544,13 @@ export default function PreviewBuildProgress({
                       {step.label}
                     </span>
 
-                    {/* Hover-reveal Disclosure Chevron */}
+                    {/* Disclosure Chevron */}
                     <span
                       aria-hidden="true"
-                      className={`text-neutral-400 transition-opacity duration-150 ${
+                      className={`text-neutral-400 shrink-0 transition-opacity duration-150 ${
                         isExpanded
-                          ? "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100"
-                          : "opacity-0 group-hover/step:opacity-100 group-focus-visible/step:opacity-100"
+                          ? "opacity-90 group-hover/step:opacity-100 group-focus-visible/step:opacity-100"
+                          : "opacity-60 group-hover/step:opacity-100 group-focus-visible/step:opacity-100"
                       }`}
                     >
                       {isExpanded ? (
@@ -587,7 +598,7 @@ export default function PreviewBuildProgress({
                         </span>
                       ) : null
                     ) : step.key === "live" ? (
-                      <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 text-[11px] font-medium">
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 text-[11px] font-medium shrink-0 whitespace-nowrap">
                         Approval
                       </span>
                     ) : null}
@@ -665,11 +676,11 @@ export default function PreviewBuildProgress({
                           return (
                             <motion.li
                               key={sub.id}
-                              initial={{ opacity: 0, y: 3 }}
-                              animate={{ opacity: 1, y: 0 }}
+                              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(3px)" }}
+                              animate={{ opacity: 1, transform: "translateY(0px)" }}
                               transition={{
-                                duration: 0.2,
-                                delay: Math.min(subIdx * 0.04, 0.12),
+                                duration: 0.18,
+                                delay: shouldReduceMotion ? 0 : Math.min(subIdx * 0.04, 0.12),
                                 ease: EASE_OUT_EXPO
                               }}
                               className="flex items-center justify-between gap-3 py-1 min-h-[26px]"
@@ -680,15 +691,16 @@ export default function PreviewBuildProgress({
                                     subDotRefs.current[`${step.key}:${sub.id}`] = el;
                                   }}
                                   aria-hidden="true"
-                                  className={`shrink-0 rounded-full transition-all duration-200 relative z-10 ${
+                                  className={`shrink-0 rounded-full transition-[transform,background-color,box-shadow] duration-200 [transition-timing-function:var(--ease-out)] relative z-10 w-[7px] h-[7px] ${
                                     isActiveSub
-                                      ? "w-[7px] h-[7px] bg-blue-500 shadow-[0_0_0_3.5px_rgba(59,130,246,0.2)]"
+                                      ? "bg-blue-500 shadow-[0_0_0_3.5px_rgba(59,130,246,0.2)] scale-100"
                                       : isFailedStep && subIdx === subSteps.length - 1
-                                        ? "w-[6px] h-[6px] bg-red-500"
-                                        : "w-[5px] h-[5px] bg-neutral-400/75 mx-[1px]"
+                                        ? "bg-red-500 scale-[0.86]"
+                                        : "bg-neutral-400/75 scale-[0.71]"
                                   }`}
                                 />
                                 <span
+                                  title={sub.text}
                                   className={`text-[13px] truncate ${
                                     isActiveSub
                                       ? "text-neutral-900 font-normal"
@@ -699,7 +711,10 @@ export default function PreviewBuildProgress({
                                 </span>
                               </div>
 
-                              <span className="font-mono text-[12px] text-neutral-400 shrink-0 tabular-nums">
+                              <span
+                                title={sub.artifact}
+                                className="font-mono text-[12px] text-neutral-400 shrink-0 max-w-[45%] truncate tabular-nums"
+                              >
                                 {sub.artifact}
                               </span>
                             </motion.li>

@@ -143,7 +143,7 @@ const LogLine = React.memo(function LogLine({
   if (!cleanLine) return null;
 
   const lineGutter = showLineNumbers ? (
-    <span className="select-none text-[11px] text-neutral-400 w-9 text-right pr-3 shrink-0 tabular-nums">
+    <span className="select-none text-[11px] text-neutral-400 w-[5.5ch] min-w-[5.5ch] text-right pr-3 shrink-0 tabular-nums">
       {lineNumber}
     </span>
   ) : null;
@@ -152,7 +152,7 @@ const LogLine = React.memo(function LogLine({
     return (
       <div className="flex items-start py-3.5 mt-2 font-semibold text-emerald-700 border-t border-neutral-200 tracking-wide">
         {lineGutter}
-        <span className="break-all whitespace-pre-wrap">
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
           {renderWithQueryHighlight(cleanLine, searchQuery)}
         </span>
       </div>
@@ -163,12 +163,12 @@ const LogLine = React.memo(function LogLine({
     const stepMatch = cleanLine.match(/^(#\d+)\s+(.*)/);
     if (stepMatch) {
       return (
-        <div className="flex items-start gap-3 py-0.5 group hover:bg-neutral-100/80 -mx-2 px-2 rounded transition-colors">
+        <div className="flex items-start gap-3 py-0.5 group hover:bg-neutral-100/80 -mx-2 px-2 rounded">
           {lineGutter}
           <span className="text-blue-600 font-semibold min-w-[35px] shrink-0 select-none opacity-85 group-hover:opacity-100">
             {stepMatch[1]}
           </span>
-          <span className="text-neutral-900 break-all whitespace-pre-wrap">
+          <span className="text-neutral-900 min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
             {highlightKeywords(stepMatch[2], searchQuery)}
           </span>
         </div>
@@ -180,7 +180,7 @@ const LogLine = React.memo(function LogLine({
     return (
       <div className="flex items-start border-l-[3px] border-red-500 bg-red-50/80 pl-3.5 pr-2 py-1 rounded-r my-0.5">
         {lineGutter}
-        <span className="text-red-700 break-all whitespace-pre-wrap leading-relaxed">
+        <span className="text-red-700 min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap leading-relaxed">
           {renderWithQueryHighlight(cleanLine, searchQuery)}
         </span>
       </div>
@@ -191,7 +191,7 @@ const LogLine = React.memo(function LogLine({
     return (
       <div className="flex items-start border-l-[3px] border-amber-500 bg-amber-50/80 pl-3.5 pr-2 py-1 rounded-r my-0.5">
         {lineGutter}
-        <span className="text-amber-800 break-all whitespace-pre-wrap leading-relaxed">
+        <span className="text-amber-800 min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap leading-relaxed">
           {renderWithQueryHighlight(cleanLine, searchQuery)}
         </span>
       </div>
@@ -203,7 +203,7 @@ const LogLine = React.memo(function LogLine({
       <div className="flex items-start gap-3 text-emerald-700 font-medium py-1">
         {lineGutter}
         <span className="text-emerald-600 font-bold min-w-[35px] shrink-0">✓</span>
-        <span className="break-all whitespace-pre-wrap">
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
           {renderWithQueryHighlight(cleanLine, searchQuery)}
         </span>
       </div>
@@ -212,12 +212,14 @@ const LogLine = React.memo(function LogLine({
 
   return (
     <div
-      className={`flex items-start text-neutral-700 break-all whitespace-pre-wrap py-[2px] hover:bg-neutral-100/70 hover:text-neutral-950 -mx-2 px-2 rounded transition-colors ${
+      className={`flex items-start text-neutral-700 py-[2px] hover:bg-neutral-100/70 hover:text-neutral-950 -mx-2 px-2 rounded ${
         showLineNumbers ? "" : "pl-[47px]"
       }`}
     >
       {lineGutter}
-      <span>{highlightKeywords(cleanLine, searchQuery)}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
+        {highlightKeywords(cleanLine, searchQuery)}
+      </span>
     </div>
   );
 });
@@ -229,6 +231,7 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
 
   const [logs, setLogs] = useState("");
   const [status, setStatus] = useState("loading");
+  const [fetchError, setFetchError] = useState(null);
   const [autoScroll, setAutoScroll] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState("all");
@@ -276,39 +279,49 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
     };
   }, []);
 
+  const loadSavedLogs = React.useCallback(
+    (signal) => {
+      if (!token) {
+        if (!isEmbedded) navigate("/");
+        return;
+      }
+
+      setLogs("");
+      setFetchError(null);
+      setStatus("loading");
+
+      api
+        .get(`/api/preview/${id}/logs`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal
+        })
+        .then((res) => {
+          if (isMounted.current) {
+            setLogs(trimLogTail((res.data.logs || "").replace(/\r/g, "")));
+            setStatus("ready");
+          }
+        })
+        .catch((err) => {
+          if (axios.isCancel(err)) return;
+          console.error(err);
+          if (isMounted.current) {
+            setFetchError(
+              err?.response?.data?.message ||
+                err?.response?.data?.error ||
+                "Unable to load saved build logs."
+            );
+            setStatus("ready");
+          }
+        });
+    },
+    [id, token, navigate, isEmbedded]
+  );
+
   useEffect(() => {
-    if (!token) {
-      if (!isEmbedded) navigate("/");
-      return;
-    }
-
     const controller = new AbortController();
-
-    setLogs("");
-    setStatus("loading");
-
-    api
-      .get(`/api/preview/${id}/logs`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal
-      })
-      .then((res) => {
-        if (isMounted.current) {
-          setLogs(trimLogTail((res.data.logs || "").replace(/\r/g, "")));
-          setStatus("ready");
-        }
-      })
-      .catch((err) => {
-        if (axios.isCancel(err)) return;
-        console.error(err);
-        if (isMounted.current) {
-          setLogs((prev) => prev + "\n[Error fetching saved logs]");
-          setStatus("ready");
-        }
-      });
-
+    loadSavedLogs(controller.signal);
     return () => controller.abort();
-  }, [id, token, navigate, isEmbedded]);
+  }, [loadSavedLogs]);
 
   useEffect(() => {
     if (!token || !socket) return;
@@ -421,12 +434,15 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-neutral-950 font-semibold tracking-tight text-sm">Build Logs</h2>
-              <span className="font-mono text-[11px] bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 rounded text-neutral-700">
-                {id?.slice(0, 8)}
+              <span
+                title={id || ""}
+                className="font-mono text-[11px] bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 rounded text-neutral-700 shrink-0"
+              >
+                {id ? id.slice(0, 8) : "—"}
               </span>
               {!ALLOW_SOCKET_TIERS.includes(userTier) && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                  <Lock size={10} /> Live logs locked
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 shrink-0 whitespace-nowrap">
+                  <Lock size={10} className="shrink-0" /> Live logs locked
                 </span>
               )}
             </div>
@@ -441,23 +457,10 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {!autoScroll && (
-            <button
-              type="button"
-              onClick={() => {
-                setAutoScroll(true);
-                scrollToBottom();
-              }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-medium rounded-md hover:bg-blue-100/70 transition-colors mr-1"
-            >
-              <ArrowDownCircle size={14} />
-              <span>Resume</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={() => setShowLineNumbers((prev) => !prev)}
-            className={`p-2 rounded-md border transition-colors ${
+            className={`p-2 rounded-md border transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] ${
               showLineNumbers
                 ? "bg-neutral-900 border-neutral-900 text-white"
                 : "bg-white border-neutral-200 text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-950"
@@ -472,7 +475,7 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
             type="button"
             onClick={downloadLogs}
             disabled={!logs}
-            className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-md transition-colors text-neutral-600 hover:text-neutral-950 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-md transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] text-neutral-600 hover:text-neutral-950 disabled:opacity-40 disabled:cursor-not-allowed"
             title="Download logs"
             aria-label="Download logs"
           >
@@ -481,7 +484,7 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
           <button
             type="button"
             onClick={copyLogs}
-            className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-md transition-colors text-neutral-600 hover:text-neutral-950 inline-flex items-center gap-1"
+            className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-md transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] text-neutral-600 hover:text-neutral-950 inline-flex items-center gap-1"
             title="Copy"
             aria-label="Copy"
           >
@@ -491,7 +494,7 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
             <button
               type="button"
               onClick={onClose}
-              className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-md transition-colors text-neutral-600 hover:text-neutral-950 ml-0.5"
+              className="p-2 bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 rounded-md transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] text-neutral-600 hover:text-neutral-950 ml-0.5"
               title="Close"
               aria-label="Close"
             >
@@ -506,7 +509,10 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
-            type="text"
+            type="search"
+            enterKeyHint="search"
+            autoCapitalize="none"
+            autoCorrect="off"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter logs by keyword..."
@@ -526,16 +532,20 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {(trimmedQuery || levelFilter !== "all") && (
-            <span className="text-[11px] text-neutral-600 font-medium tabular-nums">
-              {filteredEntries.length} {filteredEntries.length === 1 ? "match" : "matches"}
-            </span>
-          )}
+          <span
+            aria-hidden={!(trimmedQuery || levelFilter !== "all")}
+            className={`text-[11px] text-neutral-600 font-medium tabular-nums min-w-[10ch] text-right ${
+              trimmedQuery || levelFilter !== "all" ? "" : "invisible"
+            }`}
+          >
+            {new Intl.NumberFormat("en-US").format(filteredEntries.length)}{" "}
+            {filteredEntries.length === 1 ? "match" : "matches"}
+          </span>
 
           <div
             role="group"
             aria-label="Filter log level"
-            className="inline-flex bg-neutral-200/70 p-0.5 rounded-lg text-xs"
+            className="flex flex-wrap max-w-full bg-neutral-200/70 p-0.5 rounded-lg text-xs"
           >
             {LEVEL_FILTERS.map((opt) => {
               const isSelected = levelFilter === opt.key;
@@ -545,14 +555,14 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setLevelFilter(opt.key)}
-                  className={`relative z-10 px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  className={`relative z-10 px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                     isSelected ? "text-white" : "text-neutral-600 hover:text-neutral-950"
                   }`}
                 >
                   {isSelected && (
                     <motion.span
                       layoutId={`logs-level-pill-${id || "panel"}`}
-                      transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                      transition={{ type: "spring", duration: 0.22, bounce: 0 }}
                       className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
                     />
                   )}
@@ -565,17 +575,29 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
       </div>
 
       {/* Log Stream Body */}
-      <div
-        ref={logContainerRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto overflow-x-hidden p-5 bg-[#fafafa] text-neutral-700 font-mono text-[13px] custom-scrollbar scroll-smooth"
-      >
+      <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={logContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto overscroll-contain overflow-x-hidden p-5 bg-[#fafafa] text-neutral-700 font-mono text-[13px] custom-scrollbar scroll-smooth"
+        >
         {status === "loading" && !logs ? (
           <div className="flex flex-col items-center justify-center h-full min-h-[220px] text-neutral-500 gap-3 font-sans">
             <Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
             <span className="text-xs font-medium tracking-wide text-neutral-500">
               Loading build logs...
             </span>
+          </div>
+        ) : fetchError && !hasRawLines ? (
+          <div className="py-12 px-4 text-center space-y-3 text-xs font-sans">
+            <p className="text-red-700 font-medium [overflow-wrap:anywhere]">{fetchError}</p>
+            <button
+              type="button"
+              onClick={() => loadSavedLogs()}
+              className="px-3.5 py-1.5 bg-white hover:bg-red-50 border border-red-200 text-red-700 rounded-md font-medium transition-colors"
+            >
+              Retry loading logs
+            </button>
           </div>
         ) : hasRawLines && filteredEntries.length === 0 ? (
           <div className="py-12 text-center space-y-3 text-xs text-neutral-600 font-sans">
@@ -611,12 +633,27 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
             <div className="mt-2 ml-[47px] animate-pulse w-2 h-4 bg-neutral-400 inline-block align-middle" />
           </div>
         )}
+        </div>
+        {!autoScroll && (
+          <button
+            type="button"
+            onClick={() => {
+              setAutoScroll(true);
+              scrollToBottom();
+            }}
+            className="absolute bottom-3 right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-sm text-blue-700 border border-blue-200 text-xs font-medium rounded-full shadow-sm hover:bg-blue-50 transition-colors"
+          >
+            <ArrowDownCircle size={14} />
+            <span>Resume</span>
+          </button>
+        )}
       </div>
 
       {/* Subtle Footer Bar */}
       <div className="px-5 py-2 border-t border-neutral-200 bg-white flex items-center justify-between text-[11px] text-neutral-500">
         <span className="font-mono tabular-nums">
-          {filteredEntries.length} {filteredEntries.length === 1 ? "line" : "lines"}
+          {new Intl.NumberFormat("en-US").format(filteredEntries.length)}{" "}
+          {filteredEntries.length === 1 ? "line" : "lines"}
           {showLineNumbers ? " · line numbers on" : ""}
         </span>
         <span>{autoScroll ? "Following stream" : "Scroll paused"}</span>
@@ -631,7 +668,7 @@ export default function Logs({ previewId, onClose, embeddedHeightClass = "" }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans flex flex-col">
+    <div className="min-h-svh bg-[#fafafa] text-neutral-900 font-sans flex flex-col">
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
         <div className="max-w-6xl mx-auto px-6 md:px-10 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">

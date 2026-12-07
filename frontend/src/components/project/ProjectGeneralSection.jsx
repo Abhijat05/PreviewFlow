@@ -174,8 +174,15 @@ export default function ProjectGeneralSection({ project, onUpdated, showToast })
           </div>
         </div>
 
-        <div className="pt-4 border-t border-neutral-100 flex items-center justify-between gap-3">
-          <span className="text-xs font-mono text-neutral-500 truncate">
+        <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3">
+          <span
+            title={
+              project?.repoOwner && project?.repoName
+                ? `${project.repoOwner}/${project.repoName}`
+                : ""
+            }
+            className="text-xs font-mono text-neutral-500 truncate min-w-0 flex-1"
+          >
             {project?.repoOwner && project?.repoName
               ? `${project.repoOwner}/${project.repoName}`
               : ""}
@@ -184,12 +191,12 @@ export default function ProjectGeneralSection({ project, onUpdated, showToast })
           <button
             type="submit"
             disabled={saving || !project?.id}
-            className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-colors shrink-0"
+            className="px-3.5 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
           >
             {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-3.5 h-3.5 shrink-0" />
             )}
             Save Changes
           </button>

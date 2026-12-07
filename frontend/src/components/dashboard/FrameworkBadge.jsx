@@ -66,7 +66,7 @@ export default function FrameworkBadge({ framework }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium tracking-tight ${config.className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium tracking-tight shrink-0 whitespace-nowrap ${config.className}`}
       title={`Framework: ${config.label}`}
     >
       <Icon className="w-3 h-3 shrink-0" />

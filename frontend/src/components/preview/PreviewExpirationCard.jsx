@@ -152,7 +152,7 @@ export default function PreviewExpirationCard({
                       transition={
                         shouldReduceMotion
                           ? { duration: 0 }
-                          : { type: "spring", duration: 0.35, bounce: 0 }
+                          : { type: "spring", duration: 0.22, bounce: 0 }
                       }
                       className="absolute inset-0 bg-white rounded-md shadow-2xs border border-neutral-200/80"
                     />
@@ -164,51 +164,53 @@ export default function PreviewExpirationCard({
           </div>
 
           {!isDeleted && (
-            confirmCleanup ? (
-              <motion.div
-                key="confirm-cleanup"
-                initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-center gap-1.5"
-              >
-                <button
+            <div className="min-w-[205px] flex justify-end shrink-0">
+              {confirmCleanup ? (
+                <motion.div
+                  key="confirm-cleanup"
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, transform: "scale(0.97)" }}
+                  animate={{ opacity: 1, transform: "scale(1)" }}
+                  transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                  className="flex items-center gap-1.5"
+                >
+                  <button
+                    type="button"
+                    disabled={cleaningUp}
+                    onClick={handleCleanup}
+                    className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/30"
+                  >
+                    {cleaningUp ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    Confirm Clean Up
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cleaningUp}
+                    onClick={() => setConfirmCleanup(false)}
+                    className="px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 rounded-md whitespace-nowrap transition-[transform,background-color,color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
+                  >
+                    Cancel
+                  </button>
+                </motion.div>
+              ) : (
+                <motion.button
+                  key="start-cleanup"
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, transform: "scale(0.97)" }}
+                  animate={{ opacity: 1, transform: "scale(1)" }}
+                  transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
                   type="button"
                   disabled={cleaningUp}
-                  onClick={handleCleanup}
-                  className="px-3 py-1.5 text-xs font-medium bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-md inline-flex items-center gap-1.5 transition-[transform,background-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/30"
+                  onClick={() => setConfirmCleanup(true)}
+                  className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 hover:border-red-300 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-[transform,color,background-color,border-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/20"
                 >
-                  {cleaningUp ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="w-3.5 h-3.5" />
-                  )}
-                  Confirm Clean Up
-                </button>
-                <button
-                  type="button"
-                  disabled={cleaningUp}
-                  onClick={() => setConfirmCleanup(false)}
-                  className="px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 rounded-md transition-[transform,background-color,color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
-                >
-                  Cancel
-                </button>
-              </motion.div>
-            ) : (
-              <motion.button
-                key="start-cleanup"
-                initial={shouldReduceMotion ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.14 }}
-                type="button"
-                disabled={cleaningUp}
-                onClick={() => setConfirmCleanup(true)}
-                className="px-3 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 hover:border-red-300 rounded-md inline-flex items-center gap-1.5 transition-[transform,color,background-color,border-color] duration-150 enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/20"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Clean Up Now
-              </motion.button>
-            )
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  Clean Up Now
+                </motion.button>
+              )}
+            </div>
           )}
         </div>
       </div>

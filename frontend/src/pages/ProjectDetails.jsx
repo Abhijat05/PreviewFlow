@@ -35,27 +35,27 @@ import ProjectDangerZone from "../components/project/ProjectDangerZone.jsx";
 
 function ProjectWorkspaceSkeleton() {
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans" aria-busy="true">
+    <div className="min-h-svh bg-[#fafafa] text-neutral-900 font-sans" aria-busy="true">
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200">
-        <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-4">
-          <div className="flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-6 md:px-10 py-4 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="h-8 w-36 bg-neutral-200 rounded-lg animate-pulse" />
+              <div className="h-8 w-28 bg-neutral-200 rounded-lg animate-pulse" />
               <div className="h-6 w-48 bg-neutral-200 rounded animate-pulse" />
             </div>
-            <div className="h-9 w-44 bg-neutral-100 rounded-lg animate-pulse" />
+            <div className="h-9 w-72 bg-neutral-100 rounded-lg animate-pulse" />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 pt-2 border-t border-neutral-100">
             <div className="h-5 w-20 bg-neutral-200 rounded animate-pulse" />
             <div className="h-5 w-28 bg-neutral-100 rounded animate-pulse" />
           </div>
         </div>
       </header>
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-8 space-y-6">
-        <div className="bg-white border border-neutral-200 rounded-xl shadow-sm p-6 space-y-4">
+        <div className="bg-white border border-neutral-200 rounded-xl shadow-xs p-6 space-y-4">
           <div className="h-5 w-40 bg-neutral-200 rounded animate-pulse" />
           <div className="h-10 w-full bg-neutral-100 rounded-lg animate-pulse" />
-          <div className="h-24 w-full bg-neutral-100 rounded-lg animate-pulse" />
+          <div className="h-44 w-full bg-neutral-100 rounded-lg animate-pulse" />
         </div>
       </main>
     </div>
@@ -184,7 +184,7 @@ export default function ProjectDetails() {
 
   if (error && !project) {
     return (
-      <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans">
+      <div className="min-h-svh bg-[#fafafa] text-neutral-900 font-sans">
         <header className="bg-white border-b border-neutral-200">
           <div className="max-w-6xl mx-auto px-6 md:px-10 py-4">
             <button
@@ -235,7 +235,7 @@ export default function ProjectDetails() {
     : previews.filter((pre) => String(pre.status || "").toLowerCase() !== "deleted").length;
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-hidden">
+    <div className="min-h-svh bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-clip">
       {toast && (
         <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />
       )}
@@ -248,7 +248,7 @@ export default function ProjectDetails() {
               <button
                 type="button"
                 onClick={() => navigate("/dashboard")}
-                className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-colors shrink-0"
+                className="px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Dashboard
@@ -258,12 +258,15 @@ export default function ProjectDetails() {
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-neutral-950 truncate min-w-0">
+                  <h1
+                    title={displayTitle}
+                    className="text-lg sm:text-xl font-semibold tracking-tight text-neutral-950 truncate min-w-0"
+                  >
                     {displayTitle}
                   </h1>
                   {isArchived && (
-                    <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
-                      <Archive className="w-3 h-3" />
+                    <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
+                      <Archive className="w-3 h-3 shrink-0" />
                       Archived
                     </span>
                   )}
@@ -274,9 +277,10 @@ export default function ProjectDetails() {
                     href={`https://github.com/${repoSlug}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono text-neutral-500 hover:text-neutral-900 transition-colors max-w-full truncate"
+                    title={repoSlug}
+                    className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-mono text-neutral-500 hover:text-neutral-900 transition-colors max-w-full min-w-0"
                   >
-                    <span className="truncate">{repoSlug}</span>
+                    <span className="truncate min-w-0">{repoSlug}</span>
                     <ExternalLink className="w-3 h-3 shrink-0" />
                   </a>
                 )}
@@ -314,7 +318,7 @@ export default function ProjectDetails() {
                       {isActive && (
                         <motion.span
                           layoutId="project-tab-pill"
-                          transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                          transition={{ type: "spring", duration: 0.22, bounce: 0 }}
                           className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
                         />
                       )}
@@ -332,16 +336,22 @@ export default function ProjectDetails() {
             <FrameworkBadge framework={project?.framework} />
 
             {project?.defaultBranch && (
-              <span className="inline-flex items-center gap-1 font-mono text-neutral-700">
-                <GitBranch className="w-3 h-3 text-neutral-400" />
-                {project.defaultBranch}
+              <span
+                title={project.defaultBranch}
+                className="inline-flex items-center gap-1 font-mono text-neutral-700 min-w-0 max-w-[260px]"
+              >
+                <GitBranch className="w-3 h-3 text-neutral-400 shrink-0" />
+                <span className="truncate">{project.defaultBranch}</span>
               </span>
             )}
 
             {project?.rootDirectory && (
-              <span className="inline-flex items-center gap-1 font-mono text-neutral-600">
-                <span className="text-neutral-300">·</span>
-                root: {project.rootDirectory}
+              <span
+                title={`root: ${project.rootDirectory}`}
+                className="inline-flex items-center gap-1 font-mono text-neutral-600 min-w-0 max-w-[260px]"
+              >
+                <span className="text-neutral-300 shrink-0">·</span>
+                <span className="truncate">root: {project.rootDirectory}</span>
               </span>
             )}
 
@@ -360,7 +370,7 @@ export default function ProjectDetails() {
             )}
 
             {activePreviewCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 font-medium text-emerald-700 ml-auto">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 font-medium text-emerald-700 ml-auto tabular-nums">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <SafeTextMorph numbers>
                   {`${activePreviewCount} active ${activePreviewCount === 1 ? "preview" : "previews"}`}
@@ -373,12 +383,7 @@ export default function ProjectDetails() {
 
       {/* Workspace Body */}
       <main className="max-w-6xl mx-auto px-6 md:px-10 py-8">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-        >
+        <div>
           {activeTab === "builds" ? (
             <ProjectBuildHistory
               projectId={project.id}
@@ -390,19 +395,19 @@ export default function ProjectDetails() {
             <ProjectDomainsSection
               projectId={project.id}
               previews={previews}
-              currentUserRole={project.currentUserRole || "OWNER"}
+              currentUserRole={project.currentUserRole || "VIEWER"}
               showToast={showToast}
             />
           ) : activeTab === "environments" ? (
             <ProjectEnvironmentsSection
               projectId={project.id}
-              currentUserRole={project.currentUserRole || "OWNER"}
+              currentUserRole={project.currentUserRole || "VIEWER"}
               showToast={showToast}
             />
           ) : activeTab === "team" ? (
             <ProjectTeamSection
               projectId={project.id}
-              currentUserRole={project.currentUserRole || "OWNER"}
+              currentUserRole={project.currentUserRole || "VIEWER"}
               showToast={showToast}
             />
           ) : (
@@ -432,19 +437,19 @@ export default function ProjectDetails() {
               />
             </div>
           )}
-        </motion.div>
+        </div>
       </main>
 
       {/* Logs Slide-Over Drawer */}
       <div
-        className={`fixed inset-0 bg-neutral-900/20 backdrop-blur-[2px] z-40 transition-opacity duration-300 ${
+        className={`fixed inset-0 bg-neutral-900/20 backdrop-blur-[2px] z-40 transition-opacity duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none ${
           activeLogId ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         }`}
         onClick={() => setActiveLogId(null)}
         aria-hidden="true"
       />
       <div
-        className={`fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
+        className={`fixed top-0 right-0 h-dvh pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50 transform transition-transform duration-300 [transition-timing-function:var(--ease-drawer)] motion-reduce:transition-none ${
           activeLogId ? "translate-x-0" : "translate-x-full"
         }`}
       >

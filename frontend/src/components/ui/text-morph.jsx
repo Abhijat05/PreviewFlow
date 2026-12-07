@@ -1,4 +1,5 @@
 import React from "react";
+import { useReducedMotion } from "framer-motion";
 import { TextMorph as TorphTextMorph } from "torph/react";
 
 const SUPPORTS_WAAPI =
@@ -8,7 +9,7 @@ const SUPPORTS_WAAPI =
 
 /**
  * Wrapper around Torph's TextMorph that falls back to plain text rendering
- * in environments without Web Animations API (e.g., jsdom tests).
+ * in environments without Web Animations API (e.g., jsdom tests) or reduced motion.
  */
 export function SafeTextMorph({
   children,
@@ -18,7 +19,9 @@ export function SafeTextMorph({
   disabled = false,
   ...props
 }) {
-  if (!SUPPORTS_WAAPI || disabled) {
+  const prefersReducedMotion = useReducedMotion();
+
+  if (!SUPPORTS_WAAPI || disabled || prefersReducedMotion) {
     return (
       <Component className={className} style={style}>
         {children}

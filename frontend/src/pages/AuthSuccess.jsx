@@ -32,10 +32,12 @@ export default function AuthSuccess() {
             navigate("/dashboard", { replace: true });
             return;
           }
-        } catch (err) {
+      } catch (err) {
           console.error("Auth code exchange failed:", err?.message || err);
+          navigate("/?auth_error=exchange_failed", { replace: true });
+          return;
         }
-        navigate("/", { replace: true });
+        navigate("/?auth_error=exchange_failed", { replace: true });
         return;
       }
 
@@ -52,8 +54,13 @@ export default function AuthSuccess() {
   }, [location.search, login, navigate]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#fafafa] text-gray-500 text-sm font-sans">
-      Authenticating...
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-screen flex flex-col items-center justify-center gap-3 px-4 text-center bg-[#fafafa] text-gray-600 text-sm font-sans"
+    >
+      <div className="w-5 h-5 border-2 border-neutral-900 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+      <span>Authenticating your GitHub session...</span>
     </div>
   );
 }

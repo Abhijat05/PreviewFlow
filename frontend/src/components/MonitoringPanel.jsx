@@ -2,7 +2,8 @@ import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Activity, MemoryStick, Loader2, ArrowDownUp, Clock, AlertCircle } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatBytes, formatPercent, formatUptime } from '../lib/metrics';
+import { formatBytes, formatBytesParts, formatPercent, formatUptime } from '../lib/metrics';
+import { formatDecimal } from '../lib/formatters';
 import { usePreviewStats } from '../hooks/usePreviewStats';
 import { SafeTextMorph } from './ui/text-morph.jsx';
 
@@ -18,7 +19,7 @@ const CustomTooltip = ({ active, payload, label, unit }) => {
               <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: entry.stroke || entry.fill }} />
               <span className="text-xs text-neutral-600 uppercase font-medium tracking-wide">{entry.name}</span>
             </div>
-            <span className="text-sm font-semibold text-neutral-900 font-mono tracking-tight">
+            <span className="text-sm font-semibold text-neutral-900 font-mono tracking-tight tabular-nums">
               {entry.value}{unit}
             </span>
           </div>
@@ -55,9 +56,34 @@ export default function MonitoringPanel({ previewId, status }) {
 
   if (isLoadingHistory) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 border border-neutral-100 rounded-2xl text-neutral-500 min-h-[300px] bg-white shadow-sm">
-        <Loader2 className="w-5 h-5 mb-3 animate-spin text-neutral-400" />
-        <p className="text-sm font-medium">Fetching historical data...</p>
+      <div className="space-y-6" aria-busy="true">
+        <div className="flex justify-end mb-4">
+          <div className="h-[34px] w-36 bg-neutral-100 rounded-lg border border-neutral-200 animate-pulse" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {[1, 2].map((i) => (
+            <div key={i} className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs space-y-6">
+              <div className="flex justify-between items-start">
+                <div className="space-y-2">
+                  <div className="h-4 w-24 bg-neutral-100 rounded animate-pulse" />
+                  <div className="h-10 w-28 bg-neutral-200/80 rounded animate-pulse" />
+                </div>
+                <div className="h-7 w-12 bg-neutral-100 rounded animate-pulse" />
+              </div>
+              <div className="h-[180px] bg-neutral-50 rounded-lg animate-pulse" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs space-y-6">
+            <div className="h-10 w-40 bg-neutral-100 rounded animate-pulse" />
+            <div className="h-[100px] bg-neutral-50 rounded-lg animate-pulse" />
+          </div>
+          <div className="bg-white border border-neutral-200 rounded-xl p-6 shadow-xs flex flex-col justify-center space-y-4">
+            <div className="h-12 w-48 bg-neutral-100 rounded-xl animate-pulse" />
+            <div className="h-9 w-32 bg-neutral-200/80 rounded animate-pulse" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -95,7 +121,7 @@ export default function MonitoringPanel({ previewId, status }) {
                     transition={
                       shouldReduceMotion
                         ? { duration: 0 }
-                        : { type: "spring", duration: 0.35, bounce: 0 }
+                        : { type: "spring", duration: 0.22, bounce: 0 }
                     }
                     className="absolute inset-0 bg-white rounded-md shadow-2xs border border-neutral-200/80"
                   />
@@ -122,14 +148,16 @@ export default function MonitoringPanel({ previewId, status }) {
                     {formatPercent(currentStats?.cpu).replace('%', '')}
                   </SafeTextMorph>
                 </span>
-                <span className="text-xl text-neutral-400 font-medium">%</span>
+                {formatPercent(currentStats?.cpu) !== '—' && (
+                  <span className="text-xl text-neutral-400 font-medium">%</span>
+                )}
               </div>
             </div>
             <div className="text-right tabular-nums">
               <span className="text-[11px] font-medium text-neutral-500 block mb-0.5">Peak</span>
               <span className="text-xs font-mono font-medium text-neutral-700">
                 <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                  {`${peakCpu}%`}
+                  {`${formatDecimal(peakCpu, 1, '0')}%`}
                 </SafeTextMorph>
               </span>
             </div>
@@ -162,12 +190,21 @@ export default function MonitoringPanel({ previewId, status }) {
                 <MemoryStick className="w-3.5 h-3.5 text-[#0070F3]" /> RAM Usage
               </div>
               <div className="flex items-baseline gap-1 tabular-nums">
-                <span className="text-4xl font-semibold tracking-tighter text-neutral-900 font-mono">
-                  <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                    {formatBytes(currentStats?.memory).replace(' MB', '')}
-                  </SafeTextMorph>
-                </span>
-                <span className="text-xl text-neutral-400 font-medium">MB</span>
+                {(() => {
+                  const ram = formatBytesParts(currentStats?.memory);
+                  return (
+                    <>
+                      <span className="text-4xl font-semibold tracking-tighter text-neutral-900 font-mono">
+                        <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
+                          {ram.value}
+                        </SafeTextMorph>
+                      </span>
+                      {ram.unit && (
+                        <span className="text-xl text-neutral-400 font-medium">{ram.unit}</span>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
               <div className="text-[11px] text-neutral-500 font-medium mt-1 tabular-nums">
                 Limit: {formatBytes(currentStats?.memoryLimit)} ({formatPercent(currentStats?.memoryPercent)})
@@ -177,7 +214,7 @@ export default function MonitoringPanel({ previewId, status }) {
               <span className="text-[11px] font-medium text-neutral-500 block mb-0.5">Peak</span>
               <span className="text-xs font-mono font-medium text-neutral-700">
                 <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                  {`${peakMemory} MB`}
+                  {`${formatDecimal(peakMemory, 1, '0')} MB`}
                 </SafeTextMorph>
               </span>
             </div>
@@ -212,7 +249,7 @@ export default function MonitoringPanel({ previewId, status }) {
               <div className="flex items-center gap-2 text-xs font-medium text-neutral-600">
                 <ArrowDownUp className="w-3.5 h-3.5 text-emerald-500" /> Network I/O
               </div>
-              <div className="flex items-baseline gap-4 mt-1 tabular-nums">
+              <div className="grid grid-cols-2 gap-4 mt-1 tabular-nums">
                 <span className="text-sm font-mono font-medium text-neutral-900">
                   <span className="text-neutral-400 mr-1.5 text-[10px] font-sans font-semibold">RX</span>
                   <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
@@ -231,7 +268,7 @@ export default function MonitoringPanel({ previewId, status }) {
               <span className="text-[11px] font-medium text-neutral-500 block mb-0.5">Peak</span>
               <span className="text-xs font-mono font-medium text-neutral-700">
                 <SafeTextMorph numbers disabled={Boolean(shouldReduceMotion)}>
-                  {`${peakNetwork.toFixed(1)} MB`}
+                  {`${formatDecimal(peakNetwork, 1, '0')} MB`}
                 </SafeTextMorph>
               </span>
             </div>

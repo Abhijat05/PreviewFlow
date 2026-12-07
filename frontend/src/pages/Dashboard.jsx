@@ -8,6 +8,7 @@ import Logs from "./Logs.jsx";
 import PlanChangeModal from "../components/PlanChangeModal.jsx";
 import Toast from "../components/Toast.jsx";
 import DashboardStatsStrip from "../components/dashboard/DashboardStatsStrip.jsx";
+import { formatCount } from "../lib/formatters.js";
 import DashboardCommandPalette from "../components/dashboard/DashboardCommandPalette.jsx";
 import ProjectCard from "../components/dashboard/ProjectCard.jsx";
 import ActivityTimeline from "../components/dashboard/ActivityTimeline.jsx";
@@ -79,23 +80,29 @@ function deriveFallbackStats(projects = []) {
 
 function ProjectCardSkeleton() {
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
-      <div className="px-5 py-4 border-b border-neutral-100 bg-neutral-50/50 flex justify-between items-center">
-        <div className="space-y-2">
-          <div className="h-4 w-44 bg-neutral-200 rounded animate-pulse" />
-          <div className="h-3 w-32 bg-neutral-100 rounded animate-pulse" />
+    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden shadow-xs">
+      <div className="px-5 py-4 border-b border-neutral-100 bg-neutral-50/50 flex flex-wrap justify-between items-center gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-neutral-200 animate-pulse shrink-0" />
+          <div className="space-y-2">
+            <div className="h-5 w-44 bg-neutral-200 rounded animate-pulse" />
+            <div className="h-4 w-56 bg-neutral-100 rounded animate-pulse" />
+          </div>
         </div>
-        <div className="h-8 w-28 bg-neutral-200 rounded animate-pulse" />
+        <div className="h-8 w-44 bg-neutral-200 rounded-md animate-pulse" />
       </div>
       <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
         {[1, 2].map((i) => (
           <div key={i} className="border border-neutral-200 rounded-lg p-4 space-y-3">
-            <div className="flex justify-between">
-              <div className="h-5 w-16 bg-neutral-200 rounded animate-pulse" />
+            <div className="flex justify-between items-center">
+              <div className="h-5 w-20 bg-neutral-200 rounded animate-pulse" />
               <div className="h-5 w-16 bg-neutral-100 rounded-full animate-pulse" />
             </div>
-            <div className="h-8 w-full bg-neutral-100 rounded animate-pulse" />
-            <div className="h-7 w-24 bg-neutral-100 rounded animate-pulse" />
+            <div className="h-9 w-full bg-neutral-100 rounded-lg animate-pulse" />
+            <div className="pt-2 border-t border-neutral-100 flex justify-between">
+              <div className="h-7 w-28 bg-neutral-100 rounded animate-pulse" />
+              <div className="h-7 w-24 bg-neutral-100 rounded animate-pulse" />
+            </div>
           </div>
         ))}
       </div>
@@ -430,7 +437,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-hidden">
+    <div className="min-h-svh bg-[#fafafa] text-neutral-900 font-sans relative overflow-x-clip">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
       <PlanChangeModal
@@ -468,7 +475,7 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => navigate("/")}
-              className="p-2 bg-neutral-950 text-white rounded-lg shadow-xs hover:bg-neutral-800 transition-colors"
+              className="p-2 bg-neutral-950 text-white rounded-lg shadow-xs hover:bg-neutral-800 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
               aria-label="PreviewFlow home"
             >
               <Layout className="w-5 h-5" />
@@ -478,7 +485,7 @@ export default function Dashboard() {
               <div className="flex flex-wrap items-center gap-2 mt-0.5">
                 <span className="text-xs text-neutral-500">Current Plan:</span>
                 <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border ${tierConfig.color} inline-flex items-center gap-1`}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border ${tierConfig.color} inline-flex items-center justify-center gap-1 min-w-[96px]`}
                 >
                   {currentTier === "PRO" || currentTier === "ENTERPRISE" ? <Crown size={10} /> : <Lock size={10} />}
                   {tierConfig.label}
@@ -486,7 +493,7 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setIsPlanModalOpen(true)}
-                  className="px-2 py-0.5 text-[11px] font-medium bg-white border border-neutral-200 rounded-md hover:bg-neutral-50 text-neutral-600 transition-colors inline-flex items-center gap-1"
+                  className="px-2 py-0.5 text-[11px] font-medium bg-white border border-neutral-200 rounded-md hover:bg-neutral-50 text-neutral-600 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] inline-flex items-center gap-1"
                 >
                   <Settings size={10} /> Change Plan
                 </button>
@@ -494,11 +501,11 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setIsCommandOpen(true)}
-              className="hidden md:inline-flex items-center gap-2 px-3 py-2 text-xs font-medium bg-neutral-50 border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-100/70 text-neutral-600 rounded-lg transition-colors"
+              className="hidden md:inline-flex items-center gap-2 px-3 py-2 text-xs font-medium bg-neutral-50 border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-100/70 text-neutral-600 rounded-lg transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
               title="Open command palette (⌘K)"
             >
               <Search className="w-3.5 h-3.5 text-neutral-400" />
@@ -510,7 +517,7 @@ export default function Dashboard() {
 
             <Link
               to="/analytics"
-              className="px-3 py-2 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-colors"
+              className="px-3 py-2 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97]"
             >
               <BarChart3 className="w-3.5 h-3.5 text-neutral-500" />
               Analytics
@@ -527,7 +534,7 @@ export default function Dashboard() {
               type="button"
               onClick={() => refreshData({ silent: true })}
               disabled={loading || refreshing}
-              className="px-3 py-2 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="px-3 py-2 text-xs font-medium bg-white border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 text-neutral-700 rounded-lg inline-flex items-center gap-1.5 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] disabled:opacity-50"
               title="Refresh overview"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
@@ -537,7 +544,7 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => setIsCreateOpen(true)}
-              className="bg-neutral-950 hover:bg-black text-white px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-colors shadow-xs"
+              className="bg-neutral-950 hover:bg-black text-white px-4 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-[transform,background-color,box-shadow] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shadow-xs"
             >
               <PlusCircle size={15} />
               Create Project
@@ -555,30 +562,14 @@ export default function Dashboard() {
           loading={loading && projects.length === 0}
         />
 
-        {/* Non-blocking Error Banner when cached data exists */}
-        {loadError && projects.length > 0 && (
-          <div
-            role="alert"
-            className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex items-center gap-2.5 text-sm text-red-900">
-              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-              <span>Failed to refresh overview: {loadError}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => refreshData({ silent: true })}
-              className="px-3 py-1 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-md"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
         {/* Initial Loading Skeleton State */}
         {loading && projects.length === 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="h-[38px] w-full sm:max-w-xs bg-white border border-neutral-200 rounded-lg animate-pulse" />
+                <div className="h-[38px] w-72 bg-white border border-neutral-200 rounded-lg animate-pulse" />
+              </div>
               <ProjectCardSkeleton />
               <ProjectCardSkeleton />
             </div>
@@ -630,7 +621,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => navigate("/connect")}
-                className="bg-neutral-950 hover:bg-black text-white px-5 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                className="bg-neutral-950 hover:bg-black text-white px-5 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
               >
                 <PlusCircle size={16} />
                 Import Repository
@@ -638,7 +629,7 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => setIsCreateOpen(true)}
-                className="bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-800 px-4 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-colors"
+                className="bg-white border border-neutral-200 hover:border-neutral-300 text-neutral-800 px-4 py-2.5 rounded-lg text-sm font-medium inline-flex items-center gap-2 transition-[transform,background-color,border-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97]"
               >
                 Quick Connect Drawer
               </button>
@@ -653,7 +644,10 @@ export default function Dashboard() {
                 <div className="relative flex-1 min-w-[220px]">
                   <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="text"
+                    type="search"
+                    enterKeyHint="search"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter projects, frameworks, or #PR..."
@@ -672,7 +666,7 @@ export default function Dashboard() {
                   )}
                 </div>
 
-                <div className="inline-flex bg-white border border-neutral-200 p-0.5 rounded-lg text-xs">
+                <div className="flex flex-wrap max-w-full bg-white border border-neutral-200 p-0.5 rounded-lg text-xs">
                   {[
                     { key: "all", label: "All" },
                     { key: "live", label: "Live" },
@@ -688,7 +682,7 @@ export default function Dashboard() {
                         type="button"
                         aria-label={opt.label}
                         onClick={() => setStatusFilter(opt.key)}
-                        className={`relative z-10 px-3 py-1.5 rounded-md font-medium transition-colors inline-flex items-center gap-1.5 ${
+                        className={`relative z-10 px-3 py-1.5 rounded-md font-medium whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
                           isSelected
                             ? "text-white"
                             : "text-neutral-600 hover:text-neutral-900"
@@ -697,7 +691,7 @@ export default function Dashboard() {
                         {isSelected && (
                           <motion.span
                             layoutId="dash-filter-pill"
-                            transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                            transition={{ type: "spring", duration: 0.24, bounce: 0 }}
                             className="absolute inset-0 bg-neutral-900 rounded-md -z-10"
                           />
                         )}
@@ -705,13 +699,13 @@ export default function Dashboard() {
                         {count > 0 && (
                           <span
                             aria-hidden="true"
-                            className={`text-[10px] font-mono px-1 rounded ${
+                            className={`text-[10px] font-mono tabular-nums px-1 rounded ${
                               isSelected
                                 ? "bg-white/15 text-neutral-200"
                                 : "bg-neutral-100 text-neutral-500"
                             }`}
                           >
-                            {count}
+                            {formatCount(count, "0")}
                           </span>
                         )}
                       </button>
@@ -762,17 +756,37 @@ export default function Dashboard() {
             </div>
           </div>
         )}
+
+        {/* Non-blocking Error Banner rendered below interactive workspace cards so controls above never shift */}
+        {loadError && projects.length > 0 && (
+          <div
+            role="alert"
+            className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 text-sm text-red-900 min-w-0">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">Failed to refresh overview: {loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => refreshData({ silent: true })}
+              className="px-3 py-1 text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-md"
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Logs Overlay Drawer */}
       <div
-        className={`fixed inset-0 bg-neutral-900/20 backdrop-blur-[2px] z-40 transition-opacity duration-300 ${
+        className={`fixed inset-0 bg-neutral-900/20 backdrop-blur-[2px] z-40 transition-opacity duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none ${
           activeLogId ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
         }`}
         onClick={() => setActiveLogId(null)}
       />
       <div
-        className={`fixed top-0 right-0 h-full w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.25,1,0.5,1)] ${
+        className={`fixed top-0 right-0 h-dvh pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] w-full md:w-[650px] lg:w-[900px] bg-white border-l border-neutral-200 shadow-2xl z-50 transform transition-transform duration-300 [transition-timing-function:var(--ease-drawer)] motion-reduce:transition-none ${
           activeLogId ? "translate-x-0" : "translate-x-full"
         }`}
       >
@@ -781,9 +795,9 @@ export default function Dashboard() {
 
       {/* Delete Confirmation Dialog */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="absolute inset-0 bg-neutral-950/30 backdrop-blur-[1px]" onClick={() => setDeleteConfirm(null)} />
-          <div className="relative bg-white border border-neutral-200 rounded-xl shadow-xl max-w-sm w-full p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-neutral-950/30 backdrop-blur-[1px] pf-backdrop-enter" onClick={() => setDeleteConfirm(null)} />
+          <div className="relative bg-white border border-neutral-200 rounded-xl shadow-xl max-w-sm w-full p-6 pf-modal-enter">
             <div className="w-10 h-10 bg-red-50 rounded-full flex items-center justify-center mb-4">
               <Trash2 className="w-5 h-5 text-red-600" />
             </div>
@@ -801,14 +815,14 @@ export default function Dashboard() {
               <button
                 type="button"
                 onClick={() => setDeleteConfirm(null)}
-                className="px-4 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50 rounded-lg transition-colors"
+                className="px-4 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50 rounded-lg transition-[transform,background-color] duration-150 active:scale-[0.97]"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={confirmDelete}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-xs transition-colors"
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-xs transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97]"
               >
                 Confirm
               </button>

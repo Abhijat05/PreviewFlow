@@ -2,6 +2,7 @@ import React from "react";
 import { useReducedMotion } from "framer-motion";
 import { Activity, AlertTriangle, CheckCircle2, HeartPulse, OctagonX } from "lucide-react";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
+import { formatCount } from "../../lib/formatters.js";
 
 const HEALTH_META = {
   HEALTHY: {
@@ -48,12 +49,12 @@ export default function PreviewHealthBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border font-medium transition-[color,background-color,border-color] duration-200 ${
+      className={`inline-flex items-center gap-1 rounded-full border font-medium shrink-0 whitespace-nowrap transition-[color,background-color,border-color] duration-200 ${
         compact ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-0.5 text-[11px]"
       } ${meta.cls}`}
       title={
         typeof latencyMs === "number"
-          ? `Runtime health: ${meta.label} (${latencyMs}ms)`
+          ? `Runtime health: ${meta.label} (${formatCount(latencyMs)}ms)`
           : `Runtime health: ${meta.label}`
       }
     >
@@ -65,7 +66,7 @@ export default function PreviewHealthBadge({
           disabled={Boolean(shouldReduceMotion)}
           className="font-mono opacity-80 tabular-nums"
         >
-          {`${latencyMs}ms`}
+          {`${formatCount(latencyMs)}ms`}
         </SafeTextMorph>
       )}
     </span>

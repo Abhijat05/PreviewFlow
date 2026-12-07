@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
 import { Agentation } from "agentation";
 
 import AuthSuccess from "./pages/AuthSuccess.jsx";
@@ -18,8 +19,8 @@ const PreviewMetrics = lazy(() => import("./pages/PreviewMetrics.jsx"));
 
 function PageLoader() {
   return (
-    <div className="min-h-screen bg-white flex items-center justify-center">
-      <div className="w-8 h-8 border-2 border-black border-t-transparent rounded-full animate-spin" />
+    <div className="min-h-svh bg-[#fafafa] flex items-center justify-center">
+      <div className="w-8 h-8 border-2 border-neutral-900 border-t-transparent rounded-full animate-spin" />
     </div>
   );
 }
@@ -129,9 +130,11 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-      {import.meta.env.DEV && <Agentation />}
-    </BrowserRouter>
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <AppRoutes />
+        {import.meta.env.DEV && <Agentation />}
+      </BrowserRouter>
+    </MotionConfig>
   );
 }

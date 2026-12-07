@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Loader2, Shield, Trash2, UserPlus, Users } from "lucide-react";
 import api from "../../api.js";
 import { SafeTextMorph } from "../ui/text-morph.jsx";
+import { getInitials } from "../../lib/formatters.js";
 
 const ROLE_AVATAR_TONES = {
   OWNER: "bg-neutral-900 text-white",
@@ -32,6 +33,7 @@ export default function ProjectTeamSection({
 }) {
   const [members, setMembers] = useState([]);
   const [resolvedRole, setResolvedRole] = useState(currentUserRole);
+  const shouldReduceMotion = useReducedMotion();
   const [loading, setLoading] = useState(true);
   const [identifier, setIdentifier] = useState("");
   const [inviteRole, setInviteRole] = useState("DEVELOPER");
@@ -212,7 +214,7 @@ export default function ProjectTeamSection({
             <button
               type="submit"
               disabled={!identifier.trim() || submitting}
-              className="px-4 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+              className="px-4 py-2 text-xs font-medium bg-neutral-900 hover:bg-black disabled:opacity-40 text-white rounded-lg inline-flex items-center justify-center gap-1.5 transition-[transform,background-color] duration-150 [transition-timing-function:var(--ease-out)] enabled:active:scale-[0.97] shrink-0"
             >
               {submitting ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -225,11 +227,20 @@ export default function ProjectTeamSection({
         )}
 
         {loading ? (
-          <div className="space-y-2.5">
+          <ul className="divide-y divide-neutral-100 border border-neutral-200 rounded-lg overflow-hidden" aria-busy="true">
             {[1, 2].map((i) => (
-              <div key={i} className="h-12 bg-neutral-100 rounded-lg animate-pulse" />
+              <li key={i} className="px-4 py-3 h-[58px] bg-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-neutral-200 animate-pulse shrink-0" />
+                  <div className="space-y-1.5">
+                    <div className="h-4 w-32 bg-neutral-200 rounded animate-pulse" />
+                    <div className="h-3 w-24 bg-neutral-100 rounded animate-pulse" />
+                  </div>
+                </div>
+                <div className="h-7 w-20 bg-neutral-100 rounded-md animate-pulse" />
+              </li>
             ))}
-          </div>
+          </ul>
         ) : members.length === 0 ? (
           <p className="text-xs text-neutral-500 border border-dashed border-neutral-200 rounded-lg py-6 text-center bg-neutral-50/50">
             No collaborators added yet.
@@ -237,13 +248,12 @@ export default function ProjectTeamSection({
         ) : (
           <ul className="divide-y divide-neutral-100 border border-neutral-200 rounded-lg overflow-hidden">
             {members.map((member, idx) => {
-              const handle = member.user?.githubUsername || member.invitedHandle;
-              const displayPrimary = member.user?.name || (handle ? `@${handle}` : member.invitedEmail) || "User";
-              const displaySub = handle
-                ? `@${handle}`
-                : member.user?.email || member.invitedEmail || "";
-              const initialSource = displayPrimary.replace(/^@/, "").trim();
-              const initialChar = (initialSource.charAt(0) || "U").toUpperCase();
+              const handle = member.user?.githubUsername?.trim() || member.invitedHandle?.trim();
+              const cleanName = member.user?.name?.trim();
+              const cleanEmail = member.user?.email?.trim() || member.invitedEmail?.trim();
+              const displayPrimary = cleanName || (handle ? `@${handle}` : cleanEmail) || "User";
+              const displaySub = handle ? `@${handle}` : cleanEmail || "";
+              const initialChar = getInitials(displayPrimary.replace(/^@/, ""), "U");
               const isBusy = busyId === member.id;
               const canModifyRow =
                 canManage &&
@@ -253,12 +263,20 @@ export default function ProjectTeamSection({
               return (
                 <motion.li
                   key={member.id}
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, delay: Math.min(idx * 0.025, 0.15) }}
+                  initial={
+                    shouldReduceMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, transform: "translateY(4px)" }
+                  }
+                  animate={{ opacity: 1, transform: "translateY(0px)" }}
+                  transition={{
+                    duration: shouldReduceMotion ? 0.1 : 0.16,
+                    delay: shouldReduceMotion ? 0 : Math.min(idx * 0.025, 0.15),
+                    ease: [0.23, 1, 0.32, 1]
+                  }}
                   className="px-4 py-3 bg-white hover:bg-neutral-50/60 transition-colors flex flex-wrap items-center justify-between gap-3"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                     <span
                       aria-hidden="true"
                       className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
@@ -267,23 +285,26 @@ export default function ProjectTeamSection({
                     >
                       {initialChar}
                     </span>
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-neutral-950 truncate">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span
+                          title={displayPrimary}
+                          className="text-sm font-medium text-neutral-950 truncate max-w-full"
+                        >
                           {displayPrimary}
                         </span>
                         {member.status === "PENDING" ? (
-                          <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-semibold uppercase tracking-wider">
+                          <span className="px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-semibold uppercase tracking-wider shrink-0 whitespace-nowrap">
                             Pending
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-semibold uppercase tracking-wider">
+                          <span className="px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-semibold uppercase tracking-wider shrink-0 whitespace-nowrap">
                             Active
                           </span>
                         )}
                       </div>
                       {displaySub && displaySub !== displayPrimary && (
-                        <p className="text-xs font-mono text-neutral-500">{displaySub}</p>
+                        <p className="text-xs font-mono text-neutral-500 min-w-0 [overflow-wrap:anywhere]">{displaySub}</p>
                       )}
                     </div>
                   </div>
@@ -319,7 +340,7 @@ export default function ProjectTeamSection({
                       </>
                     ) : (
                       <span
-                        className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${
+                        className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium shrink-0 whitespace-nowrap ${
                           ROLE_BADGES[member.role] || ROLE_BADGES.VIEWER
                         }`}
                       >
