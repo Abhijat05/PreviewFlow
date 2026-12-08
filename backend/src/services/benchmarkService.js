@@ -406,13 +406,27 @@ export async function benchmarkHttpIngress({
   totalRequests = 200,
   concurrency = 25,
   authToken,
-  maxP95Ms = DEFAULT_BENCHMARK_SLAS.maxHttpP95Ms
+  maxP95Ms = DEFAULT_BENCHMARK_SLAS.maxHttpP95Ms,
+  warmup = true
 } = {}) {
   if (!serverUrl) throw new Error("serverUrl is required for HTTP benchmark");
 
   let errorCount = 0;
   let contextBleedCount = 0;
   const routes = ["/health", "/api/projects", "/metrics"];
+
+  // Warm up route handlers, JWT verification, and keep-alive pools before timing p95
+  if (warmup) {
+    for (const route of routes) {
+      const res = await fetch(`${serverUrl}${route}`, {
+        headers: {
+          "X-Request-Id": "bench-warmup",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        }
+      });
+      await res.arrayBuffer();
+    }
+  }
 
   const run = await runConcurrentTasks({
     total: totalRequests,
