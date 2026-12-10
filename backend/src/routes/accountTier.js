@@ -3,7 +3,8 @@ import express from "express";
 import { prisma } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { getTierLimits, compareTier, normalizeTier } from "../middleware/tierLimits.js";
-import { removeContainer } from "../services/dockerService.js";
+import { isPortAllowedForTier } from "../middleware/subscription.js";
+import { removeContainer, resolveContainerResourceLimits } from "../services/dockerService.js";
 import { releasePreviewPorts } from "../services/portService.js";
 import { logger } from "../utils/logger.js";
 import { recordHttpAudit } from "../services/auditService.js";
@@ -12,6 +13,45 @@ import { issueUserSessionToken } from "../utils/jwtHelper.js";
 const router = express.Router();
 
 const VALID_TIERS = ["FREE", "HOBBY", "PRO", "ENTERPRISE"];
+
+function isActiveOrAllocatedPreview(pre) {
+  return Boolean(
+    pre &&
+    (pre.status === "live" || pre.status === "building" || pre.containerName || pre.port != null)
+  );
+}
+
+function findRetainedPreviewsRequiringReprovision(keptPreviews, currentTier, targetTier) {
+  const curLimits = resolveContainerResourceLimits(currentTier);
+  const tgtLimits = resolveContainerResourceLimits(targetTier);
+  const cgroupsShrank =
+    curLimits.memory !== tgtLimits.memory ||
+    curLimits.cpus !== tgtLimits.cpus ||
+    curLimits.pidsLimit !== tgtLimits.pidsLimit;
+
+  return keptPreviews.filter((pre) => {
+    if (!isActiveOrAllocatedPreview(pre)) return false;
+    if (cgroupsShrank) return true;
+    return pre.port != null && !isPortAllowedForTier(pre.port, targetTier);
+  });
+}
+
+async function teardownPreviewContainersAndPorts(previews, contextMessage) {
+  for (const pre of previews) {
+    if (pre.containerName) {
+      try {
+        await removeContainer(pre.containerName);
+      } catch (e) {
+        logger.warn(contextMessage, {
+          previewId: pre.id,
+          containerName: pre.containerName,
+          err: e
+        });
+      }
+    }
+    await releasePreviewPorts({ previewId: pre.id }).catch(() => {});
+  }
+}
 
 /**
  * Core handler for changing account tier.
@@ -152,6 +192,14 @@ export async function handleChangeTier(req, res) {
 
     const projectIdsToDelete = projectsToDelete.map((p) => p.id);
     const previewIdsToDelete = allPreviewsToDelete.map((p) => p.id);
+    const deletedPreviewIdSet = new Set(previewIdsToDelete);
+    const retainedPreviews = previewsInKeptProjects.filter((pre) => !deletedPreviewIdSet.has(pre.id));
+    const retainedToReprovision = findRetainedPreviewsRequiringReprovision(
+      retainedPreviews,
+      currentTier,
+      targetTier
+    );
+    const retainedReprovisionIds = retainedToReprovision.map((p) => p.id);
 
     const responseSummary = {
       needsCleanup:
@@ -178,12 +226,53 @@ export async function handleChangeTier(req, res) {
       return res.json(responseSummary);
     }
 
-    // If no cleanup needed → just update tier
+    // If no cleanup needed → tear down any incompatible retained containers/ports and update tier
     if (!responseSummary.needsCleanup) {
-      const updatedUser = await prisma.user.update({
-        where: { id: user.id },
-        data: { tier: targetTier },
-      });
+      await teardownPreviewContainersAndPorts(
+        retainedToReprovision,
+        "Failed to remove container on retained preview during tier downgrade"
+      );
+
+      let updatedUser;
+      if (retainedReprovisionIds.length > 0 && typeof prisma.$transaction === "function") {
+        await prisma.$transaction(async (tx) => {
+          await tx.preview.updateMany({
+            where: { id: { in: retainedReprovisionIds } },
+            data: {
+              status: "error",
+              url: null,
+              containerName: null,
+              port: null,
+              activeBuildId: null,
+              healthStatus: "STOPPED",
+              lastHealthError: "Account tier downgraded; rebuild preview to apply updated resource and port limits"
+            }
+          });
+          updatedUser = await tx.user.update({
+            where: { id: user.id },
+            data: { tier: targetTier },
+          });
+        });
+      } else {
+        if (retainedReprovisionIds.length > 0) {
+          await prisma.preview.updateMany({
+            where: { id: { in: retainedReprovisionIds } },
+            data: {
+              status: "error",
+              url: null,
+              containerName: null,
+              port: null,
+              activeBuildId: null,
+              healthStatus: "STOPPED",
+              lastHealthError: "Account tier downgraded; rebuild preview to apply updated resource and port limits"
+            }
+          });
+        }
+        updatedUser = await prisma.user.update({
+          where: { id: user.id },
+          data: { tier: targetTier },
+        });
+      }
 
       const token = issueUserSessionToken(updatedUser, { expiresIn: "7d" });
 
@@ -193,7 +282,13 @@ export async function handleChangeTier(req, res) {
         resourceType: "User",
         resourceId: updatedUser.id,
         status: "SUCCESS",
-        metadata: { currentTier, targetTier, deletedProjectsCount: 0, deletedPreviewsCount: 0 }
+        metadata: {
+          currentTier,
+          targetTier,
+          deletedProjectsCount: 0,
+          deletedPreviewsCount: 0,
+          reprovisionedPreviewsCount: retainedReprovisionIds.length
+        }
       });
 
       return res.json({
@@ -203,25 +298,16 @@ export async function handleChangeTier(req, res) {
         token,
         deletedProjectsCount: 0,
         deletedPreviewsCount: 0,
+        reprovisionedPreviewsCount: retainedReprovisionIds.length,
       });
     }
 
-    // Cleanup has been confirmed → perform deletions + tier update
-    // 1. Stop containers & release ports for previews that will be deleted (best-effort)
-    for (const pre of allPreviewsToDelete) {
-      if (pre.containerName) {
-        try {
-          await removeContainer(pre.containerName);
-        } catch (e) {
-          logger.warn("Failed to remove container during tier downgrade", {
-            previewId: pre.id,
-            containerName: pre.containerName,
-            err: e
-          });
-        }
-      }
-      await releasePreviewPorts({ previewId: pre.id }).catch(() => {});
-    }
+    // Cleanup has been confirmed → perform deletions + retained reprovision teardown + tier update
+    // 1. Stop containers & release ports for deleted previews and incompatible retained previews
+    await teardownPreviewContainersAndPorts(
+      [...allPreviewsToDelete, ...retainedToReprovision],
+      "Failed to remove container during tier downgrade"
+    );
 
     let updatedUserAfterDowngrade = null;
     // 2. Delete preview metrics first, then previews, then projects in transaction
@@ -252,6 +338,21 @@ export async function handleChangeTier(req, res) {
         });
       }
 
+      if (retainedReprovisionIds.length > 0) {
+        await tx.preview.updateMany({
+          where: { id: { in: retainedReprovisionIds } },
+          data: {
+            status: "error",
+            url: null,
+            containerName: null,
+            port: null,
+            activeBuildId: null,
+            healthStatus: "STOPPED",
+            lastHealthError: "Account tier downgraded; rebuild preview to apply updated resource and port limits"
+          }
+        });
+      }
+
       updatedUserAfterDowngrade = await tx.user.update({
         where: { id: user.id },
         data: { tier: targetTier },
@@ -273,7 +374,8 @@ export async function handleChangeTier(req, res) {
         currentTier,
         targetTier,
         deletedProjectsCount: projectIdsToDelete.length,
-        deletedPreviewsCount: previewIdsToDelete.length
+        deletedPreviewsCount: previewIdsToDelete.length,
+        reprovisionedPreviewsCount: retainedReprovisionIds.length
       }
     });
 
@@ -284,6 +386,7 @@ export async function handleChangeTier(req, res) {
       token,
       deletedProjectsCount: projectIdsToDelete.length,
       deletedPreviewsCount: previewIdsToDelete.length,
+      reprovisionedPreviewsCount: retainedReprovisionIds.length,
     });
   } catch (err) {
     logger.error("Failed to change account tier", { err });

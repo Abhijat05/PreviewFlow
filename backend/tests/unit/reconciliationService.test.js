@@ -284,4 +284,48 @@ describe("reconciliationService Startup Recovery & Preservation Unit Tests", () 
     assert.equal(report.skipped, true);
     assert.equal(report.reason, "advisory_lock_held");
   });
+
+  test("prunes running container and releases exclusive port when owner downgraded to FREE", async () => {
+    previews.set("prev_downgraded", {
+      id: "prev_downgraded",
+      projectId: "proj_1",
+      prNumber: 44,
+      status: "live",
+      url: "http://localhost:4015",
+      containerName: "preview-downgraded-44",
+      port: 4015,
+      activeBuildId: "build_44",
+      project: { user: { tier: "FREE" } }
+    });
+    portAllocations.set(4015, {
+      port: 4015,
+      previewId: "prev_downgraded",
+      buildId: "build_44",
+      tier: "ENTERPRISE",
+      isAllocated: true
+    });
+
+    const removed = [];
+    const report = await runStartupReconciliation({
+      execFn: async (bin, args) => {
+        if (args[0] === "ps") {
+          return { err: null, stdout: "preview-downgraded-44|running|prev_downgraded|build_44|4015" };
+        }
+        return { err: null, stdout: "" };
+      },
+      containerRemover: async (name) => {
+        removed.push(name);
+        return true;
+      },
+      diskCleanupFn: () => 0
+    });
+
+    assert.deepEqual(removed, ["preview-downgraded-44"]);
+    assert.equal(report.prunedContainers, 1);
+    assert.equal(report.preservedContainers, 0);
+    assert.equal(previews.get("prev_downgraded").status, "error");
+    assert.equal(previews.get("prev_downgraded").port, null);
+    assert.equal(previews.get("prev_downgraded").containerName, null);
+    assert.equal(portAllocations.get(4015).isAllocated, false);
+  });
 });

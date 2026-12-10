@@ -1,6 +1,6 @@
 import { prisma } from "../db.js";
 import { requireAuth } from "./auth.js";
-import { getTierLimits } from "./tierLimits.js";
+import { getTierLimits, normalizeTier } from "./tierLimits.js";
 
 /**
  * Unified authentication & subscription middleware
@@ -58,5 +58,14 @@ export const tierPortPools = {
 };
 
 export function getPortPoolForTier(tier) {
-  return tierPortPools[tier] || tierPortPools.FREE;
+  return tierPortPools[normalizeTier(tier)] || tierPortPools.FREE;
+}
+
+/**
+ * Checks whether a host port belongs to the given tier's permitted port pool.
+ */
+export function isPortAllowedForTier(port, tier) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return false;
+  const pool = getPortPoolForTier(tier);
+  return port >= pool.min && port <= pool.max;
 }

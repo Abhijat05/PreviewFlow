@@ -12,6 +12,7 @@ import {
   isValidContainerName,
   waitForContainerReady
 } from "./dockerService.js";
+import { isPortAllowedForTier } from "../middleware/subscription.js";
 
 export const HEALTH_CHECK_LOCK_ID = 724919;
 export const DEFAULT_HEALTH_CHECK_INTERVAL_MS =
@@ -284,7 +285,15 @@ export async function recordAndApplyPreviewHealth(
   let finalContainerRunning = probe.containerRunning;
   let finalContainerState = probe.containerState;
 
+  const ownerTier = preview.project?.user?.tier;
+  const portDisallowedForTier = Boolean(
+    ownerTier &&
+    preview.port != null &&
+    !isPortAllowedForTier(preview.port, ownerTier)
+  );
+
   const shouldAttemptAutoRestart =
+    !portDisallowedForTier &&
     (evaluated.status === "STOPPED" || evaluated.status === "UNHEALTHY") &&
     preview.project?.autoRestartUnhealthy !== false &&
     restartCount < maxAutoRestarts;

@@ -14,6 +14,7 @@ import {
   releasePreviewPorts
 } from "./portService.js";
 import { cleanupOrphanedBuildDirs } from "./repoService.js";
+import { isPortAllowedForTier } from "../middleware/subscription.js";
 
 export const RECONCILIATION_LOCK_ID = 724918;
 
@@ -239,7 +240,14 @@ export async function runStartupReconciliation({
         const isExpectedByNameOrBuild =
           expectedContainerNames.has(c.name) || Boolean(c.buildId && expectedBuildIds.has(c.buildId));
 
-        if (isExpectedPreviewContainer || isExpectedByNameOrBuild) {
+        const ownerTier = preview?.project?.user?.tier;
+        const portOutOfTierPool = Boolean(
+          ownerTier &&
+          preview?.port != null &&
+          !isPortAllowedForTier(preview.port, ownerTier)
+        );
+
+        if ((isExpectedPreviewContainer || isExpectedByNameOrBuild) && !portOutOfTierPool) {
           if (c.state === "running") {
             // Preserve healthy running container without interrupting traffic
             report.preservedContainers++;
@@ -270,6 +278,23 @@ export async function runStartupReconciliation({
             await containerRemover(c.name).catch(() => {});
             report.prunedContainers++;
           }
+        } else if (portOutOfTierPool && preview) {
+          // Prune running/stopped container holding a higher-tier exclusive port after downgrade
+          await containerRemover(c.name).catch(() => {});
+          await client.preview.update({
+            where: { id: preview.id },
+            data: {
+              status: "error",
+              url: null,
+              containerName: null,
+              port: null,
+              activeBuildId: null,
+              healthStatus: "STOPPED",
+              buildCompletedAt: new Date()
+            }
+          });
+          await releasePreviewPorts({ previewId: preview.id, client });
+          report.prunedContainers++;
         } else {
           // Orphaned / deleted / superseded container -> prune immediately
           await containerRemover(c.name).catch(() => {});
@@ -312,8 +337,10 @@ export async function runStartupReconciliation({
         if (heldByRunningBuild) {
           keepLease = true;
         } else if (heldByPreview && heldByPreview.port === alloc.port) {
-          // Verify OS / container reality: if a preview was marked live without a running process on port and OS port is free while docker is available, release if dead
-          if (dockerAvailable && heldByPreview.containerName && !containerByName.has(heldByPreview.containerName)) {
+          const heldTier = heldByPreview.project?.user?.tier;
+          if (heldTier && !isPortAllowedForTier(alloc.port, heldTier)) {
+            keepLease = false;
+          } else if (dockerAvailable && heldByPreview.containerName && !containerByName.has(heldByPreview.containerName)) {
             const state = await inspectFn(heldByPreview.containerName);
             const osStillFree = await isPortFreeFn(alloc.port);
             keepLease = Boolean(state?.running || !osStillFree);
@@ -336,6 +363,9 @@ export async function runStartupReconciliation({
       // Sync existing live previews into PortAllocation so future allocations respect them
       for (const [port, preview] of activePortToPreview.entries()) {
         const tier = preview.project?.user?.tier || "FREE";
+        if (preview.project?.user?.tier && !isPortAllowedForTier(port, tier)) {
+          continue;
+        }
         const claim = await claimPortAtomically({
           port,
           previewId: preview.id,
