@@ -4,7 +4,7 @@ import { prisma } from "./db.js";
 import { logger } from "./utils/logger.js";
 import { recordAuditEvent } from "./services/auditService.js";
 import { incActiveSockets, decActiveSockets } from "./services/metricsService.js";
-import { verifyAuthToken } from "./utils/jwtHelper.js";
+import { verifyAuthToken, assertTokenNotRevoked } from "./utils/jwtHelper.js";
 import { resolveAllowedOrigins, createCorsOriginCallback } from "./utils/networkConfig.js";
 import { hasMinimumRole, resolveProjectRole } from "./services/projectAccessService.js";
 
@@ -74,6 +74,13 @@ export function initSocket(server) {
           socket.emit("error", "Authentication failed");
           return socket.disconnect();
         }
+
+        const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+        if (!user) {
+          socket.emit("error", "Authentication failed");
+          return socket.disconnect();
+        }
+        assertTokenNotRevoked(user, payload);
 
         const count = trackUserSocket(payload.userId, socket.id);
         if (count > MAX_SOCKETS_PER_USER) {

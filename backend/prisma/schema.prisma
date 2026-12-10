@@ -95,6 +95,7 @@ model User {
   memberships    ProjectMember[] @relation("UserMemberships")
   notifications  Notification[]  @relation("UserNotifications")
   tier           UserTier        @default(FREE)
+  tokenVersion   Int             @default(1)
 
   @@index([githubUsername])
 }

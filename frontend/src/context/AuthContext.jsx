@@ -94,11 +94,17 @@ export function AuthProvider({ children }) {
   }, [fetchUserProfile]);
 
   const logout = useCallback(() => {
+    const activeToken = localStorage.getItem("token") || token;
     localStorage.removeItem("token");
     setToken(null);
     setUser(null);
     setTier("FREE");
-  }, []);
+    if (activeToken) {
+      Promise.resolve(
+        api.post("/auth/logout", {}, { headers: { Authorization: `Bearer ${activeToken}` } })
+      ).catch(() => {});
+    }
+  }, [token]);
 
   return (
     <AuthContext.Provider value={{ token, user, tier, login, logout, loading, refreshUser }}>

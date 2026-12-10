@@ -112,6 +112,15 @@ describe("8. Authentication Context & Protected Route Component Tests", () => {
     // Click Logout
     await user.click(screen.getByRole("button", { name: "Trigger Logout" }));
 
+    expect(api.post).toHaveBeenCalledWith(
+      "/auth/logout",
+      {},
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: expect.stringMatching(/^Bearer /)
+        })
+      })
+    );
     expect(screen.getByTestId("token-status")).toHaveTextContent("UNAUTHENTICATED");
     expect(screen.getByTestId("tier-status")).toHaveTextContent("FREE");
     expect(localStorage.getItem("token")).toBeNull();

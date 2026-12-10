@@ -12,6 +12,7 @@ describe("7. Socket.IO Realtime Telemetry & Security Integration Tests", () => {
   let io;
   let port;
   let originalPreviewFindUnique;
+  let originalUserFindUnique;
 
   const userA = "user_socket_alice";
   const userB = "user_socket_bob";
@@ -42,10 +43,16 @@ describe("7. Socket.IO Realtime Telemetry & Security Integration Tests", () => {
 
   beforeEach(() => {
     originalPreviewFindUnique = prisma.preview.findUnique;
+    originalUserFindUnique = prisma.user.findUnique;
+    prisma.user.findUnique = async ({ where }) => ({
+      id: where.id,
+      tier: where.id === userA ? "PRO" : "FREE"
+    });
   });
 
   afterEach(() => {
     prisma.preview.findUnique = originalPreviewFindUnique;
+    prisma.user.findUnique = originalUserFindUnique;
   });
 
   function createClient() {
@@ -207,5 +214,29 @@ describe("7. Socket.IO Realtime Telemetry & Security Integration Tests", () => {
 
     clientA.disconnect();
     clientB.disconnect();
+  });
+
+  test("rejects Socket.IO registration when JWT tokenVersion has been revoked", async () => {
+    prisma.user.findUnique = async ({ where }) => ({
+      id: where.id,
+      tier: "PRO",
+      tokenVersion: 2
+    });
+
+    const staleToken = generateTestToken({ userId: userA, tier: "PRO" });
+    const client = createClient();
+
+    const errorPromise = new Promise((resolve) => client.on("error", resolve));
+    const disconnectPromise = new Promise((resolve) => client.on("disconnect", resolve));
+
+    client.on("connect", () => {
+      client.emit("register", { token: staleToken });
+    });
+
+    client.connect();
+
+    const [errorMsg] = await Promise.all([errorPromise, disconnectPromise]);
+    assert.equal(errorMsg, "Authentication failed");
+    client.disconnect();
   });
 });

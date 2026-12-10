@@ -354,6 +354,8 @@ describe("Security Hardening & Audit Remediations Suite", () => {
 
   test("Socket.IO disconnects idle unauthenticated connections and rejects invalid previewIds", async () => {
     const prevTimeout = process.env.SOCKET_AUTH_TIMEOUT_MS;
+    const originalUserFindUnique = prisma.user.findUnique;
+    prisma.user.findUnique = async ({ where }) => ({ id: where.id, tier: "PRO" });
     const srv = http.createServer();
     const io = initSocket(srv);
     await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -380,6 +382,7 @@ describe("Security Hardening & Audit Remediations Suite", () => {
       assert.equal(errMsg, "Invalid previewId");
       client.disconnect();
     } finally {
+      prisma.user.findUnique = originalUserFindUnique;
       if (prevTimeout !== undefined) process.env.SOCKET_AUTH_TIMEOUT_MS = prevTimeout;
       io.disconnectSockets(true);
       await new Promise((r) => io.close(r));

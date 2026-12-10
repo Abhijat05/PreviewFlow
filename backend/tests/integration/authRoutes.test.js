@@ -4,17 +4,21 @@ import assert from "node:assert/strict";
 import request from "supertest";
 import app from "../../src/server.js";
 import { prisma } from "../../src/db.js";
+import { issueUserSessionToken } from "../../src/utils/jwtHelper.js";
 import { generateTestToken } from "../helpers/authHelper.js";
 
 describe("5.1 Authentication API Integration Tests", () => {
   let originalFindUnique;
+  let originalUserUpdate;
 
   beforeEach(() => {
     originalFindUnique = prisma.user.findUnique;
+    originalUserUpdate = prisma.user.update;
   });
 
   afterEach(() => {
     prisma.user.findUnique = originalFindUnique;
+    prisma.user.update = originalUserUpdate;
   });
 
   test("GET /health responds with 200 and healthy status without auth", async () => {
@@ -139,5 +143,74 @@ describe("5.1 Authentication API Integration Tests", () => {
       clearedCookies.some((c) => c.startsWith("pf_oauth_state=;") || c.includes("Expires=Thu, 01 Jan 1970")),
       "Failed callback must clear pf_oauth_state cookie"
     );
+  });
+
+  test("POST /auth/logout increments tokenVersion and revokes previously issued JWTs", async () => {
+    let dbVersion = 1;
+    prisma.user.findUnique = async ({ where }) => {
+      if (where.id === "user_logout_1") {
+        return {
+          id: "user_logout_1",
+          githubId: "55555",
+          name: "Logout User",
+          username: "logoutuser",
+          tier: "PRO",
+          tokenVersion: dbVersion
+        };
+      }
+      return null;
+    };
+    prisma.user.update = async ({ where, data }) => {
+      if (where.id === "user_logout_1" && data?.tokenVersion?.increment) {
+        dbVersion += data.tokenVersion.increment;
+      }
+      return { id: where.id, tier: "PRO", tokenVersion: dbVersion };
+    };
+
+    const sessionToken = issueUserSessionToken({
+      id: "user_logout_1",
+      tier: "PRO",
+      tokenVersion: 1
+    });
+
+    // Valid before logout
+    const preRes = await request(app)
+      .get("/api/user/me")
+      .set("Authorization", `Bearer ${sessionToken}`);
+    assert.equal(preRes.status, 200);
+
+    // Logout bumps tokenVersion server-side
+    const logoutRes = await request(app)
+      .post("/auth/logout")
+      .set("Authorization", `Bearer ${sessionToken}`);
+    assert.equal(logoutRes.status, 200);
+    assert.equal(logoutRes.body.loggedOut, true);
+    assert.equal(dbVersion, 2);
+
+    // Same JWT is rejected after logout
+    const postRes = await request(app)
+      .get("/api/user/me")
+      .set("Authorization", `Bearer ${sessionToken}`);
+    assert.equal(postRes.status, 401);
+    assert.match(postRes.body.error, /revoked/i);
+
+    // Token missing tokenVersion is also rejected when DB user tracks tokenVersion
+    const legacyNoVersionToken = generateTestToken({ userId: "user_logout_1", tier: "PRO" });
+    const legacyRes = await request(app)
+      .get("/api/user/me")
+      .set("Authorization", `Bearer ${legacyNoVersionToken}`);
+    assert.equal(legacyRes.status, 401);
+    assert.match(legacyRes.body.error, /revoked/i);
+
+    // Newly issued token with bumped tokenVersion succeeds
+    const newSessionToken = issueUserSessionToken({
+      id: "user_logout_1",
+      tier: "PRO",
+      tokenVersion: dbVersion
+    });
+    const reauthRes = await request(app)
+      .get("/api/user/me")
+      .set("Authorization", `Bearer ${newSessionToken}`);
+    assert.equal(reauthRes.status, 200);
   });
 });

@@ -7,7 +7,7 @@ import { removeContainer } from "../services/dockerService.js";
 import { releasePreviewPorts } from "../services/portService.js";
 import { logger } from "../utils/logger.js";
 import { recordHttpAudit } from "../services/auditService.js";
-import { signAuthToken } from "../utils/jwtHelper.js";
+import { issueUserSessionToken } from "../utils/jwtHelper.js";
 
 const router = express.Router();
 
@@ -78,13 +78,7 @@ export async function handleChangeTier(req, res) {
         data: { tier: targetTier },
       });
 
-      const token = signAuthToken(
-        {
-          userId: updatedUser.id,
-          tier: updatedUser.tier,
-        },
-        { expiresIn: "7d" }
-      );
+      const token = issueUserSessionToken(updatedUser, { expiresIn: "7d" });
 
       await recordHttpAudit(req, {
         actorUserId: updatedUser.id,
@@ -191,13 +185,7 @@ export async function handleChangeTier(req, res) {
         data: { tier: targetTier },
       });
 
-      const token = signAuthToken(
-        {
-          userId: updatedUser.id,
-          tier: updatedUser.tier,
-        },
-        { expiresIn: "7d" }
-      );
+      const token = issueUserSessionToken(updatedUser, { expiresIn: "7d" });
 
       await recordHttpAudit(req, {
         actorUserId: updatedUser.id,
@@ -235,6 +223,7 @@ export async function handleChangeTier(req, res) {
       await releasePreviewPorts({ previewId: pre.id }).catch(() => {});
     }
 
+    let updatedUserAfterDowngrade = null;
     // 2. Delete preview metrics first, then previews, then projects in transaction
     await prisma.$transaction(async (tx) => {
       let allPreviewIds = [...previewIdsToDelete];
@@ -263,17 +252,14 @@ export async function handleChangeTier(req, res) {
         });
       }
 
-      await tx.user.update({
+      updatedUserAfterDowngrade = await tx.user.update({
         where: { id: user.id },
         data: { tier: targetTier },
       });
     });
 
-    const token = signAuthToken(
-      {
-        userId: user.id,
-        tier: targetTier,
-      },
+    const token = issueUserSessionToken(
+      updatedUserAfterDowngrade || { id: user.id, tier: targetTier, tokenVersion: user.tokenVersion },
       { expiresIn: "7d" }
     );
 

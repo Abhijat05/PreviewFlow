@@ -7,10 +7,11 @@ import crypto from "crypto";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import passport from "./auth.js";
-import { signAuthToken, decodeAuthToken } from "./utils/jwtHelper.js";
+import { issueUserSessionToken, decodeAuthToken } from "./utils/jwtHelper.js";
 import bodyParser from "body-parser";
 import { prisma } from "./db.js";
-import { initSocket } from "./socket.js";
+import { initSocket, getIO } from "./socket.js";
+import { requireAuth } from "./middleware/auth.js";
 import { securityHeaders } from "./middleware/securityHeaders.js";
 import { requestContextMiddleware } from "./middleware/requestContext.js";
 import {
@@ -163,13 +164,7 @@ app.get(
       extendContext({ userId: freshUser.id });
 
       // Never embed GitHub OAuth accessToken inside client-held JWT
-      const token = signAuthToken(
-        {
-          userId: freshUser.id,
-          tier: freshUser.tier,
-        },
-        { expiresIn: "7d" }
-      );
+      const token = issueUserSessionToken(freshUser, { expiresIn: "7d" });
 
       await recordHttpAudit(req, {
         actorUserId: freshUser.id,
@@ -219,6 +214,34 @@ app.post("/auth/exchange", authRateLimiter, async (req, res) => {
   });
 
   return res.json({ token: entry.token });
+});
+
+app.post("/auth/logout", authRateLimiter, requireAuth, async (req, res) => {
+  try {
+    await prisma.user.update({
+      where: { id: req.auth.userId },
+      data: { tokenVersion: { increment: 1 } }
+    });
+
+    try {
+      getIO().in(`user:${req.auth.userId}`).disconnectSockets(true);
+    } catch {
+      // Socket.IO is not initialized in pure API unit tests or worker-only mode
+    }
+
+    await recordHttpAudit(req, {
+      actorUserId: req.auth.userId,
+      action: "AUTH_LOGOUT",
+      resourceType: "User",
+      resourceId: req.auth.userId,
+      status: "SUCCESS"
+    });
+
+    return res.json({ loggedOut: true });
+  } catch (err) {
+    logger.error("Logout error", { err });
+    return res.status(500).json({ error: "logout_failed" });
+  }
 });
 
 app.use("/api/preview/:id/rebuild", rebuildRateLimiter);

@@ -1,4 +1,5 @@
 // backend/src/utils/jwtHelper.js
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 
 function parseSecretsList(raw) {
@@ -61,4 +62,30 @@ export function verifyAuthToken(token) {
 
 export function decodeAuthToken(token) {
   return jwt.decode(token);
+}
+
+/**
+ * Issues a user session JWT bound to the user's current tokenVersion and a unique jti.
+ */
+export function issueUserSessionToken(user, options = { expiresIn: "7d" }) {
+  return signAuthToken(
+    {
+      userId: user.id,
+      tier: user.tier,
+      tokenVersion: typeof user.tokenVersion === "number" ? user.tokenVersion : 1,
+      jti: crypto.randomUUID()
+    },
+    options
+  );
+}
+
+/**
+ * Verifies that a decoded JWT has not been revoked by a user tokenVersion bump.
+ */
+export function assertTokenNotRevoked(user, payload) {
+  if (typeof user?.tokenVersion === "number") {
+    if (typeof payload?.tokenVersion !== "number" || payload.tokenVersion !== user.tokenVersion) {
+      throw new Error("Token has been revoked");
+    }
+  }
 }
