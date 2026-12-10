@@ -5,6 +5,7 @@ import express from "express";
 import http from "http";
 import crypto from "crypto";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import passport from "./auth.js";
 import { signAuthToken, decodeAuthToken } from "./utils/jwtHelper.js";
 import bodyParser from "body-parser";
@@ -83,6 +84,7 @@ app.use(
   })
 );
 
+app.use(cookieParser());
 app.use(passport.initialize());
 
 // Single-use short-lived OAuth exchange code store (60s TTL)
