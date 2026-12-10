@@ -208,4 +208,191 @@ describe("POST /api/account/change-tier authorization & cleanup", () => {
       assert.deepEqual(updatedIds, ["prev_out_pool"]);
     });
   });
+
+  test("excludes archived projects and deleted previews and uses deterministic orderBy", async () => {
+    process.env.JWT_SECRET = "test_jwt_secret_at_least_32_characters_long";
+
+    await withMockPrisma({}, async () => {
+      let seenFindManyArgs = null;
+      let updatedTier = null;
+
+      prisma.$transaction = async (fn) => fn(prisma);
+      prisma.project.findMany = async (args) => {
+        seenFindManyArgs = args;
+        return [
+          {
+            id: "proj_archived",
+            userId: "user_filter",
+            isArchived: true,
+            repoOwner: "org",
+            repoName: "archived-repo",
+            previews: [
+              { id: "prev_arch", projectId: "proj_archived", prNumber: 1, status: "deleted" }
+            ]
+          },
+          {
+            id: "proj_active",
+            userId: "user_filter",
+            isArchived: false,
+            repoOwner: "org",
+            repoName: "active-repo",
+            previews: [
+              { id: "prev_deleted", projectId: "proj_active", prNumber: 2, status: "deleted" },
+              { id: "prev_live", projectId: "proj_active", prNumber: 3, status: "live", containerName: "c-live", port: 5520 }
+            ]
+          }
+        ];
+      };
+      prisma.user.update = async ({ data }) => {
+        updatedTier = data.tier;
+        return { id: "user_filter", tier: updatedTier, tokenVersion: 1 };
+      };
+
+      const req = {
+        body: { newTier: "FREE" },
+        headers: {},
+        auth: { user: { id: "user_filter", tier: "HOBBY", tokenVersion: 1 } }
+      };
+      const res = mockRes();
+
+      await handleChangeTier(req, res);
+
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.data?.changed, true);
+      assert.equal(res.data?.needsCleanup, false);
+      assert.equal(res.data?.totalProjects, 1);
+      assert.equal(res.data?.totalPreviews, 1);
+      assert.equal(updatedTier, "FREE");
+
+      assert.deepEqual(seenFindManyArgs?.where, {
+        userId: "user_filter",
+        isArchived: false
+      });
+      assert.deepEqual(seenFindManyArgs?.orderBy, { id: "asc" });
+      assert.deepEqual(seenFindManyArgs?.include?.previews, {
+        where: { status: { not: "deleted" } },
+        orderBy: { id: "asc" }
+      });
+    });
+  });
+
+  test("locks user row, releases ports before preview deletion, and rejects stale concurrent tier conflicts", async () => {
+    process.env.JWT_SECRET = "test_jwt_secret_at_least_32_characters_long";
+
+    await withMockPrisma({}, async () => {
+      const operations = [];
+
+      prisma.$transaction = async (fn) => {
+        operations.push("tx:start");
+        const result = await fn(prisma);
+        operations.push("tx:commit");
+        return result;
+      };
+      prisma.$queryRaw = async () => {
+        operations.push("tx:for-update");
+        return [{ id: "user_lock", tier: "PRO" }];
+      };
+      prisma.project.findMany = async () => [
+        {
+          id: "proj_b",
+          userId: "user_lock",
+          isArchived: false,
+          repoOwner: "org",
+          repoName: "beta",
+          previews: [
+            { id: "prev_b1", projectId: "proj_b", prNumber: 1, status: "error" }
+          ]
+        },
+        {
+          id: "proj_a",
+          userId: "user_lock",
+          isArchived: false,
+          repoOwner: "org",
+          repoName: "alpha",
+          previews: [
+            { id: "prev_a_err", projectId: "proj_a", prNumber: 2, status: "error" },
+            { id: "prev_a_live", projectId: "proj_a", prNumber: 3, status: "live", port: 5510 }
+          ]
+        }
+      ];
+      prisma.portAllocation.updateMany = async ({ where }) => {
+        operations.push(`port:release:${where.previewId}`);
+        return { count: 1 };
+      };
+      prisma.previewMetric.deleteMany = async () => {
+        operations.push("metric:delete");
+        return { count: 0 };
+      };
+      prisma.preview.deleteMany = async () => {
+        operations.push("preview:delete");
+        return { count: 2 };
+      };
+      prisma.project.deleteMany = async () => {
+        operations.push("project:delete");
+        return { count: 1 };
+      };
+      prisma.user.update = async ({ data }) => {
+        operations.push(`user:update:${data.tier}`);
+        return { id: "user_lock", tier: data.tier, tokenVersion: 1 };
+      };
+
+      // Dry-run matches deterministic selection: keeps proj_a & prev_a_live, deletes proj_b + excess prev_a_err
+      const dryRunRes = mockRes();
+      await handleChangeTier(
+        {
+          body: { newTier: "FREE", confirmCleanup: false },
+          headers: {},
+          auth: { user: { id: "user_lock", tier: "PRO", tokenVersion: 1 } }
+        },
+        dryRunRes
+      );
+      assert.equal(dryRunRes.statusCode, 200);
+      assert.equal(dryRunRes.data?.needsCleanup, true);
+      assert.deepEqual(
+        dryRunRes.data?.willDeleteProjects.map((p) => p.id),
+        ["proj_b"]
+      );
+      assert.deepEqual(
+        dryRunRes.data?.willDeletePreviews.map((p) => p.id),
+        ["prev_b1", "prev_a_err"]
+      );
+      assert.equal(operations.includes("user:update:FREE"), false);
+
+      // Confirmed downgrade runs atomically in transaction and releases ports before preview deletion
+      operations.length = 0;
+      const confirmRes = mockRes();
+      await handleChangeTier(
+        {
+          body: { newTier: "FREE", confirmCleanup: true },
+          headers: {},
+          auth: { user: { id: "user_lock", tier: "PRO", tokenVersion: 1 } }
+        },
+        confirmRes
+      );
+      assert.equal(confirmRes.statusCode, 200);
+      assert.equal(confirmRes.data?.changed, true);
+      assert.equal(operations[0], "tx:start");
+      assert.equal(operations[1], "tx:for-update");
+      const portReleaseIdx = operations.indexOf("port:release:prev_b1");
+      const previewDeleteIdx = operations.indexOf("preview:delete");
+      const userUpdateIdx = operations.indexOf("user:update:FREE");
+      const commitIdx = operations.indexOf("tx:commit");
+      assert.ok(portReleaseIdx !== -1 && portReleaseIdx < previewDeleteIdx);
+      assert.ok(previewDeleteIdx < userUpdateIdx && userUpdateIdx < commitIdx);
+
+      // If locked DB row reveals user already downgraded below targetTier, return 409 conflict
+      prisma.$queryRaw = async () => [{ id: "user_lock", tier: "FREE" }];
+      const conflictRes = mockRes();
+      await handleChangeTier(
+        {
+          body: { newTier: "HOBBY", confirmCleanup: true },
+          headers: {},
+          auth: { user: { id: "user_lock", tier: "PRO", tokenVersion: 1 } }
+        },
+        conflictRes
+      );
+      assert.equal(conflictRes.statusCode, 409);
+      assert.equal(conflictRes.data?.error, "tier_changed_concurrently");
+    });
+  });
 });

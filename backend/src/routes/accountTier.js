@@ -36,20 +36,152 @@ function findRetainedPreviewsRequiringReprovision(keptPreviews, currentTier, tar
   });
 }
 
-async function teardownPreviewContainersAndPorts(previews, contextMessage) {
-  for (const pre of previews) {
-    if (pre.containerName) {
-      try {
-        await removeContainer(pre.containerName);
-      } catch (e) {
-        logger.warn(contextMessage, {
-          previewId: pre.id,
-          containerName: pre.containerName,
-          err: e
-        });
-      }
+const PREVIEW_RETENTION_PRIORITY = {
+  live: 0,
+  building: 1,
+};
+
+function getPreviewRetentionPriority(status) {
+  return Object.prototype.hasOwnProperty.call(PREVIEW_RETENTION_PRIORITY, status)
+    ? PREVIEW_RETENTION_PRIORITY[status]
+    : 2;
+}
+
+function compareByIdAsc(a, b) {
+  const idA = String(a?.id ?? "");
+  const idB = String(b?.id ?? "");
+  if (idA < idB) return -1;
+  if (idA > idB) return 1;
+  return 0;
+}
+
+async function fetchActiveDowngradeSnapshot(client, userId) {
+  return client.project.findMany({
+    where: { userId, isArchived: false },
+    orderBy: { id: "asc" },
+    include: {
+      previews: {
+        where: { status: { not: "deleted" } },
+        orderBy: { id: "asc" },
+      },
+    },
+  });
+}
+
+function computeDowngradePlan(rawProjects, currentTier, targetTier, limits) {
+  const maxProjects = limits.maxProjects;
+  const maxPreviews = limits.maxPreviews;
+
+  // Filter active items & sort deterministically even when unit mocks ignore where/orderBy.
+  const projects = (rawProjects || [])
+    .filter((p) => p && !p.isArchived)
+    .sort(compareByIdAsc)
+    .map((p) => ({
+      ...p,
+      previews: (p.previews || [])
+        .filter((pre) => pre && pre.status !== "deleted")
+        .sort(compareByIdAsc),
+    }));
+
+  const totalPreviews = projects.reduce((acc, p) => acc + p.previews.length, 0);
+
+  let projectsToKeep = projects;
+  let projectsToDelete = [];
+  if (Number.isFinite(maxProjects) && projects.length > maxProjects) {
+    projectsToKeep = projects.slice(0, maxProjects);
+    projectsToDelete = projects.slice(maxProjects);
+  }
+
+  const previewsInKeptProjects = projectsToKeep
+    .flatMap((p) =>
+      p.previews.map((pre) => ({
+        ...pre,
+        projectId: p.id,
+      }))
+    )
+    .sort((a, b) => {
+      const priorityDiff =
+        getPreviewRetentionPriority(a.status) - getPreviewRetentionPriority(b.status);
+      return priorityDiff !== 0 ? priorityDiff : compareByIdAsc(a, b);
+    });
+
+  const previewsInDeletedProjects = projectsToDelete.flatMap((p) =>
+    p.previews.map((pre) => ({
+      ...pre,
+      projectId: p.id,
+    }))
+  );
+
+  let previewsToDeleteFromKept = [];
+  if (Number.isFinite(maxPreviews) && previewsInKeptProjects.length > maxPreviews) {
+    previewsToDeleteFromKept = previewsInKeptProjects.slice(maxPreviews);
+  }
+
+  const allPreviewsToDelete = [
+    ...previewsInDeletedProjects,
+    ...previewsToDeleteFromKept,
+  ];
+  const projectIdsToDelete = projectsToDelete.map((p) => p.id);
+  const previewIdsToDelete = allPreviewsToDelete.map((p) => p.id);
+  const deletedPreviewIdSet = new Set(previewIdsToDelete);
+  const retainedPreviews = previewsInKeptProjects.filter(
+    (pre) => !deletedPreviewIdSet.has(pre.id)
+  );
+  const retainedToReprovision = findRetainedPreviewsRequiringReprovision(
+    retainedPreviews,
+    currentTier,
+    targetTier
+  );
+  const retainedReprovisionIds = retainedToReprovision.map((p) => p.id);
+
+  const responseSummary = {
+    needsCleanup: projectIdsToDelete.length > 0 || previewIdsToDelete.length > 0,
+    currentTier,
+    newTier: targetTier,
+    totalProjects: projects.length,
+    totalPreviews,
+    willDeleteProjects: projectsToDelete.map((p) => ({
+      id: p.id,
+      repoOwner: p.repoOwner,
+      repoName: p.repoName,
+    })),
+    willDeletePreviews: allPreviewsToDelete.map((pre) => ({
+      id: pre.id,
+      projectId: pre.projectId,
+      prNumber: pre.prNumber,
+      status: pre.status,
+    })),
+  };
+
+  return {
+    allPreviewsToDelete,
+    projectIdsToDelete,
+    previewIdsToDelete,
+    retainedToReprovision,
+    retainedReprovisionIds,
+    responseSummary,
+  };
+}
+
+async function runInTransaction(fn) {
+  if (typeof prisma.$transaction === "function") {
+    return prisma.$transaction(fn);
+  }
+  return fn(prisma);
+}
+
+async function removeContainersBestEffort(containers, contextMessage) {
+  for (const [previewId, containerName] of containers.entries()) {
+    if (!containerName) continue;
+    try {
+      await removeContainer(containerName);
+    } catch (e) {
+      logger.warn(contextMessage, {
+        previewId,
+        containerName,
+        err: e,
+      });
     }
-    await releasePreviewPorts({ previewId: pre.id }).catch(() => {});
   }
 }
 
@@ -138,209 +270,78 @@ export async function handleChangeTier(req, res) {
       });
     }
 
-    // From here on → it's a downgrade (target < current)
-    // We need to see what must be deleted to fit new limits.
-    const maxProjects = limits.maxProjects;
-    const maxPreviews = limits.maxPreviews;
+    // From here on → it's a downgrade (target < current).
+    // Lock the user row, evaluate the snapshot, release ports, apply deletions/resets,
+    // and commit the downgraded tier atomically before removing Docker containers.
+    const txResult = await runInTransaction(async (tx) => {
+      let effectiveCurrentTier = currentTier;
+      if (typeof tx.$queryRaw === "function") {
+        const lockedRows = await tx.$queryRaw`
+          SELECT id, tier FROM "User" WHERE id = ${user.id} FOR UPDATE
+        `;
+        if (Array.isArray(lockedRows) && lockedRows[0]?.tier) {
+          effectiveCurrentTier = normalizeTier(lockedRows[0].tier);
+        }
+      }
 
-    const projects = await prisma.project.findMany({
-      where: { userId: user.id },
-      include: { previews: true },
-    });
+      const lockedComparison = compareTier(effectiveCurrentTier, targetTier);
+      if (lockedComparison === 0) {
+        return { unchanged: true, effectiveCurrentTier };
+      }
+      if (lockedComparison === 1) {
+        return { conflict: true };
+      }
 
-    const totalPreviews = projects.reduce(
-      (acc, p) => acc + p.previews.length,
-      0
-    );
-
-    // Decide which projects to keep vs delete
-    let projectsToKeep = projects;
-    let projectsToDelete = [];
-
-    if (Number.isFinite(maxProjects) && projects.length > maxProjects) {
-      projectsToKeep = projects.slice(0, maxProjects);
-      projectsToDelete = projects.slice(maxProjects);
-    }
-
-    // Previews inside projects we're keeping
-    const previewsInKeptProjects = projectsToKeep.flatMap((p) =>
-      p.previews.map((pre) => ({
-        ...pre,
-        projectId: p.id,
-      }))
-    );
-
-    // Previews inside projects to delete
-    const previewsInDeletedProjects = projectsToDelete.flatMap((p) =>
-      p.previews.map((pre) => ({
-        ...pre,
-        projectId: p.id,
-      }))
-    );
-
-    // Among kept projects, enforce maxPreviews limit
-    let previewsToDeleteFromKept = [];
-    if (Number.isFinite(maxPreviews) && previewsInKeptProjects.length > maxPreviews) {
-      previewsToDeleteFromKept = previewsInKeptProjects.slice(maxPreviews);
-    }
-
-    // Combined deletions
-    const allPreviewsToDelete = [
-      ...previewsInDeletedProjects,
-      ...previewsToDeleteFromKept,
-    ];
-
-    const projectIdsToDelete = projectsToDelete.map((p) => p.id);
-    const previewIdsToDelete = allPreviewsToDelete.map((p) => p.id);
-    const deletedPreviewIdSet = new Set(previewIdsToDelete);
-    const retainedPreviews = previewsInKeptProjects.filter((pre) => !deletedPreviewIdSet.has(pre.id));
-    const retainedToReprovision = findRetainedPreviewsRequiringReprovision(
-      retainedPreviews,
-      currentTier,
-      targetTier
-    );
-    const retainedReprovisionIds = retainedToReprovision.map((p) => p.id);
-
-    const responseSummary = {
-      needsCleanup:
-        projectIdsToDelete.length > 0 || previewIdsToDelete.length > 0,
-      currentTier,
-      newTier: targetTier,
-      totalProjects: projects.length,
-      totalPreviews,
-      willDeleteProjects: projectsToDelete.map((p) => ({
-        id: p.id,
-        repoOwner: p.repoOwner,
-        repoName: p.repoName,
-      })),
-      willDeletePreviews: allPreviewsToDelete.map((pre) => ({
-        id: pre.id,
-        projectId: pre.projectId,
-        prNumber: pre.prNumber,
-        status: pre.status,
-      })),
-    };
-
-    // If cleanup is needed but the user hasn't confirmed yet → dry-run response
-    if (responseSummary.needsCleanup && !confirmCleanup) {
-      return res.json(responseSummary);
-    }
-
-    // If no cleanup needed → tear down any incompatible retained containers/ports and update tier
-    if (!responseSummary.needsCleanup) {
-      await teardownPreviewContainersAndPorts(
-        retainedToReprovision,
-        "Failed to remove container on retained preview during tier downgrade"
+      const txProjects = await fetchActiveDowngradeSnapshot(tx, user.id);
+      const plan = computeDowngradePlan(
+        txProjects,
+        effectiveCurrentTier,
+        targetTier,
+        limits
       );
 
-      let updatedUser;
-      if (retainedReprovisionIds.length > 0 && typeof prisma.$transaction === "function") {
-        await prisma.$transaction(async (tx) => {
-          await tx.preview.updateMany({
-            where: { id: { in: retainedReprovisionIds } },
-            data: {
-              status: "error",
-              url: null,
-              containerName: null,
-              port: null,
-              activeBuildId: null,
-              healthStatus: "STOPPED",
-              lastHealthError: "Account tier downgraded; rebuild preview to apply updated resource and port limits"
-            }
-          });
-          updatedUser = await tx.user.update({
-            where: { id: user.id },
-            data: { tier: targetTier },
-          });
-        });
-      } else {
-        if (retainedReprovisionIds.length > 0) {
-          await prisma.preview.updateMany({
-            where: { id: { in: retainedReprovisionIds } },
-            data: {
-              status: "error",
-              url: null,
-              containerName: null,
-              port: null,
-              activeBuildId: null,
-              healthStatus: "STOPPED",
-              lastHealthError: "Account tier downgraded; rebuild preview to apply updated resource and port limits"
-            }
-          });
-        }
-        updatedUser = await prisma.user.update({
-          where: { id: user.id },
-          data: { tier: targetTier },
-        });
+      // Dry-run when cleanup is needed and user has not confirmed yet
+      if (plan.responseSummary.needsCleanup && !confirmCleanup) {
+        return { dryRun: true, plan };
       }
 
-      const token = issueUserSessionToken(updatedUser, { expiresIn: "7d" });
-
-      await recordHttpAudit(req, {
-        actorUserId: updatedUser.id,
-        action: "TIER_DOWNGRADED",
-        resourceType: "User",
-        resourceId: updatedUser.id,
-        status: "SUCCESS",
-        metadata: {
-          currentTier,
-          targetTier,
-          deletedProjectsCount: 0,
-          deletedPreviewsCount: 0,
-          reprovisionedPreviewsCount: retainedReprovisionIds.length
+      const allPreviewIdsToDelete = [...plan.previewIdsToDelete];
+      const previewIdSet = new Set(allPreviewIdsToDelete);
+      const containersToRemove = new Map();
+      for (const pre of [...plan.allPreviewsToDelete, ...plan.retainedToReprovision]) {
+        if (pre.containerName) {
+          containersToRemove.set(pre.id, pre.containerName);
         }
-      });
+      }
 
-      return res.json({
-        ...responseSummary,
-        needsCleanup: false,
-        changed: true,
-        token,
-        deletedProjectsCount: 0,
-        deletedPreviewsCount: 0,
-        reprovisionedPreviewsCount: retainedReprovisionIds.length,
-      });
-    }
-
-    // Cleanup has been confirmed → perform deletions + retained reprovision teardown + tier update
-    // 1. Stop containers & release ports for deleted previews and incompatible retained previews
-    await teardownPreviewContainersAndPorts(
-      [...allPreviewsToDelete, ...retainedToReprovision],
-      "Failed to remove container during tier downgrade"
-    );
-
-    let updatedUserAfterDowngrade = null;
-    // 2. Delete preview metrics first, then previews, then projects in transaction
-    await prisma.$transaction(async (tx) => {
-      let allPreviewIds = [...previewIdsToDelete];
-      if (projectIdsToDelete.length > 0) {
+      if (plan.projectIdsToDelete.length > 0) {
         const projectPreviews = await tx.preview.findMany({
-          where: { projectId: { in: projectIdsToDelete } },
-          select: { id: true },
+          where: { projectId: { in: plan.projectIdsToDelete } },
+          select: { id: true, containerName: true },
         });
-        allPreviewIds = [...new Set([...allPreviewIds, ...projectPreviews.map((p) => p.id)])];
+        for (const pre of projectPreviews || []) {
+          if (!previewIdSet.has(pre.id)) {
+            previewIdSet.add(pre.id);
+            allPreviewIdsToDelete.push(pre.id);
+          }
+          if (pre.containerName) {
+            containersToRemove.set(pre.id, pre.containerName);
+          }
+        }
       }
 
-      if (allPreviewIds.length > 0) {
-        // Cascade delete child metrics first to satisfy foreign key integrity
-        await tx.previewMetric.deleteMany({
-          where: { previewId: { in: allPreviewIds } },
-        });
-
-        await tx.preview.deleteMany({
-          where: { id: { in: allPreviewIds } },
-        });
+      // Release port leases inside the transaction BEFORE preview.deleteMany triggers
+      // PortAllocation.previewId ON DELETE SET NULL.
+      const allAffectedPreviewIds = [
+        ...new Set([...allPreviewIdsToDelete, ...plan.retainedReprovisionIds]),
+      ];
+      for (const previewId of allAffectedPreviewIds) {
+        await releasePreviewPorts({ previewId, client: tx });
       }
 
-      if (projectIdsToDelete.length > 0) {
-        await tx.project.deleteMany({
-          where: { id: { in: projectIdsToDelete } },
-        });
-      }
-
-      if (retainedReprovisionIds.length > 0) {
+      if (plan.retainedReprovisionIds.length > 0) {
         await tx.preview.updateMany({
-          where: { id: { in: retainedReprovisionIds } },
+          where: { id: { in: plan.retainedReprovisionIds } },
           data: {
             status: "error",
             url: null,
@@ -348,45 +349,102 @@ export async function handleChangeTier(req, res) {
             port: null,
             activeBuildId: null,
             healthStatus: "STOPPED",
-            lastHealthError: "Account tier downgraded; rebuild preview to apply updated resource and port limits"
-          }
+            healthError:
+              "Account tier downgraded; rebuild preview to apply updated resource and port limits",
+          },
         });
       }
 
-      updatedUserAfterDowngrade = await tx.user.update({
+      if (allPreviewIdsToDelete.length > 0) {
+        // Cascade delete child metrics first to satisfy foreign key integrity
+        await tx.previewMetric.deleteMany({
+          where: { previewId: { in: allPreviewIdsToDelete } },
+        });
+
+        await tx.preview.deleteMany({
+          where: { id: { in: allPreviewIdsToDelete } },
+        });
+      }
+
+      if (plan.projectIdsToDelete.length > 0) {
+        await tx.project.deleteMany({
+          where: { id: { in: plan.projectIdsToDelete } },
+        });
+      }
+
+      const updatedUser = await tx.user.update({
         where: { id: user.id },
         data: { tier: targetTier },
       });
+
+      return {
+        effectiveCurrentTier,
+        plan,
+        updatedUser,
+        containersToRemove,
+      };
     });
 
+    if (txResult.unchanged) {
+      return res.json({
+        needsCleanup: false,
+        changed: false,
+        currentTier: txResult.effectiveCurrentTier,
+        newTier: targetTier,
+      });
+    }
+
+    if (txResult.conflict) {
+      return res.status(409).json({
+        error: "tier_changed_concurrently",
+        message: "Account tier changed concurrently; retry request.",
+      });
+    }
+
+    if (txResult.dryRun) {
+      return res.json(txResult.plan.responseSummary);
+    }
+
+    // Best-effort container cleanup runs AFTER transaction commit so DB tier/quota state
+    // cannot be raced while slow Docker commands execute.
+    await removeContainersBestEffort(
+      txResult.containersToRemove,
+      "Failed to remove container during tier downgrade"
+    );
+
+    const { plan, updatedUser, effectiveCurrentTier } = txResult;
+    const deletedProjectsCount = plan.projectIdsToDelete.length;
+    const deletedPreviewsCount = plan.previewIdsToDelete.length;
+    const reprovisionedPreviewsCount = plan.retainedReprovisionIds.length;
+
     const token = issueUserSessionToken(
-      updatedUserAfterDowngrade || { id: user.id, tier: targetTier, tokenVersion: user.tokenVersion },
+      updatedUser || { id: user.id, tier: targetTier, tokenVersion: user.tokenVersion },
       { expiresIn: "7d" }
     );
 
     await recordHttpAudit(req, {
-      actorUserId: user.id,
+      actorUserId: updatedUser?.id || user.id,
       action: "TIER_DOWNGRADED",
       resourceType: "User",
-      resourceId: user.id,
+      resourceId: updatedUser?.id || user.id,
       status: "SUCCESS",
       metadata: {
-        currentTier,
+        currentTier: effectiveCurrentTier,
         targetTier,
-        deletedProjectsCount: projectIdsToDelete.length,
-        deletedPreviewsCount: previewIdsToDelete.length,
-        reprovisionedPreviewsCount: retainedReprovisionIds.length
-      }
+        deletedProjectsCount,
+        deletedPreviewsCount,
+        reprovisionedPreviewsCount,
+      },
     });
 
     return res.json({
-      ...responseSummary,
+      ...plan.responseSummary,
       needsCleanup: false,
       changed: true,
       token,
-      deletedProjectsCount: projectIdsToDelete.length,
-      deletedPreviewsCount: previewIdsToDelete.length,
-      reprovisionedPreviewsCount: retainedReprovisionIds.length,
+      deletedProjectsCount,
+      deletedPreviewsCount,
+      reprovisionedPreviewsCount,
     });
   } catch (err) {
     logger.error("Failed to change account tier", { err });
